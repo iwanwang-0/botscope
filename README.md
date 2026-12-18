@@ -121,6 +121,14 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 检查无需填写真值、环境标识或开始采集。独立检查只显示结果，随后开始采集会清除它。若需与样本关联，请在本轮开始后或停止后主动检查。停止后可单独下载 `*-environment.json`，字段仅有 `schemaVersion: 1`、`kind: "botscope-environment-evidence"`、`sampleId` 和 `webdriver` 状态。交互样本和评估输入保持各自的原格式，可照常用于批量关联。结果仅保存在页面内存中，重新检查会替换当前结果，「清除环境结果」、清空采集或开始新一轮均可清除。
 
+### 交互行为摘要
+
+停止采集后，可查看本轮各类有效事件数与描述统计。鼠标路径为同一段内相邻有效坐标的欧氏距离之和，单位为 CSS 像素。离开重进或位移无法核实时另起一段。滚轮分别汇总 CSS 像素、行、页的有符号水平和垂直滚动量，方向相反时可相抵。
+
+点击间隔与输入变化间隔以毫秒显示有效数、最短、平均和最长。首次事件没有间隔，同一时间戳产生的 `0 ms` 是有效值。输入间隔还须与相邻输入时间差一致。键盘按下和释放分别计数。异常事件、无法验证的位移和输入间隔会在数据质量中列出。只有一个位置的路径和缺少有效间隔的统计显示「不可用」，导出用 `null`，与真实零值区分。
+
+「导出行为摘要」下载独立的 `*-analysis.json`，以 `schemaVersion: 1`、`kind: "botscope-interaction-analysis"` 和 `sampleId` 关联本轮。`summary` 可由原始交互文件的 `events` 经 `InteractionAnalysis.summarize(events)` 复算，分析仅读取所需事件字段。交互样本和评估输入仍可按原格式批量导入。开始新一轮或清空会移除当前摘要。
+
 ## 测试
 
 ```sh
@@ -145,6 +153,13 @@ BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium n
 ```sh
 node --test tests/browser-environment.test.cjs
 BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/environment-smoke.cjs
+```
+
+行为摘要的定向测试覆盖手算值、缺失和异常数据。Chromium 冒烟验证显示、清空与新一轮隔离、摘要复算和原导出兼容。
+
+```sh
+node --test tests/interaction-analysis.test.cjs
+BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/analysis-smoke.cjs
 ```
 
 批量关联逻辑和本地 HTTP 冒烟使用合成样本与日志。

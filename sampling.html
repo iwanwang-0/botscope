@@ -10,6 +10,7 @@
   <script defer src="evaluation.js"></script>
   <script defer src="interaction-sample.js"></script>
   <script defer src="browser-environment.js"></script>
+  <script defer src="interaction-analysis.js"></script>
   <script defer src="sampling.js"></script>
 </head>
 <body>
@@ -102,6 +103,30 @@
       <div class="capture-info" role="status">
         <strong id="environment-check-result">尚未检查</strong>
         <p id="environment-check-sample">无需标注即可检查。采集开始后检查可关联样本，停止后可下载证据。</p>
+      </div>
+    </section>
+
+    <section class="panel interaction-analysis" aria-labelledby="analysis-title">
+      <div class="timeline-header">
+        <div class="panel-heading">
+          <h2 id="analysis-title">交互行为摘要</h2>
+          <p>统计本轮有效事件。样本较少时，读数只反映本轮观察。</p>
+        </div>
+        <button type="button" id="export-analysis" class="button" disabled>导出行为摘要</button>
+      </div>
+      <p id="analysis-placeholder" class="analysis-note">停止采集后可查看摘要。</p>
+      <div id="analysis-result" hidden>
+        <div class="table-scroll" role="region" aria-labelledby="analysis-title" tabindex="0">
+          <table class="event-table" aria-label="交互统计">
+            <thead><tr><th scope="col">项目</th><th scope="col">有效事件数</th><th scope="col">描述统计</th></tr></thead>
+            <tbody id="analysis-rows"></tbody>
+          </table>
+        </div>
+        <details id="analysis-segments" class="analysis-note" hidden>
+          <summary>查看分段路径</summary>
+          <ol id="analysis-segment-list"></ol>
+        </details>
+        <p id="analysis-quality" class="analysis-note" role="status"></p>
       </div>
     </section>
 

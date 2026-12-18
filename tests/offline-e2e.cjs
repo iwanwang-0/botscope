@@ -12,7 +12,7 @@ const environment = "e2e-lab";
 const paths = new Set([
   "/", "/index.html", "/sampling.html", "/regression.html", "/styles.css", "/sampling.css", "/regression.css",
   "/evaluation.js", "/sample-data.js", "/download-json.js", "/batch-matching.js", "/batch-import.js", "/app.js",
-  "/interaction-sample.js", "/browser-environment.js", "/sampling.js", "/regression.js", "/regression-example.js", "/regression-ui.js",
+  "/interaction-sample.js", "/browser-environment.js", "/interaction-analysis.js", "/sampling.js", "/regression.js", "/regression-example.js", "/regression-ui.js",
 ]);
 
 function button(page, name) {

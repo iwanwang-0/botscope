@@ -14,11 +14,13 @@
   let eventPage = 0;
   let countFrame = null;
   let environmentObservation = null;
+  let interactionSummary = null;
 
   const stateLabels = { idle: "未开始", recording: "采集中", stopped: "已停止" };
   const truthLabels = { human: "人工", automation: "自动化" };
   const typeLabels = { mouseMove: "鼠标移动", click: "鼠标点击", wheel: "滚轮", keyDown: "按下", keyUp: "释放", textInput: "输入变化" };
   const deltaLabels = { "css-px": "CSS 像素", line: "行", page: "页" };
+  const analysisNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
   const environmentLabels = {
     declared: "有自动化声明",
     notObserved: "未观察到自动化声明",
@@ -77,6 +79,7 @@
       return;
     }
     environmentObservation = null;
+    interactionSummary = null;
     eventPage = 0;
     resetPractice();
     renderState();
@@ -85,6 +88,7 @@
 
   function stop() {
     capture.stop(performance.now());
+    interactionSummary = InteractionAnalysis.summarize(capture.events());
     practiceInput.value = "";
     renderState();
   }
@@ -92,6 +96,7 @@
   function clear() {
     capture.clear();
     environmentObservation = null;
+    interactionSummary = null;
     eventPage = 0;
     errorMessage.hidden = true;
     resetPractice();
@@ -125,6 +130,61 @@
     byId("export-environment").disabled = environmentReport() === null;
   }
 
+  function formatMeasure(value, unit) {
+    return value === null ? "不可用" : `${analysisNumber.format(value)} ${unit}`;
+  }
+
+  function describeIntervals({ count, min, mean, max }) {
+    if (count === 0) return "无有效间隔";
+    return `${count} 个有效间隔 · 最短 ${formatMeasure(min, "ms")} · 平均 ${formatMeasure(mean, "ms")} · 最长 ${formatMeasure(max, "ms")}`;
+  }
+
+  function renderAnalysis() {
+    const active = interactionSummary !== null;
+    const rows = byId("analysis-rows");
+    const segments = byId("analysis-segments");
+    const segmentList = byId("analysis-segment-list");
+    const qualityNote = byId("analysis-quality");
+    byId("export-analysis").disabled = !active;
+    byId("analysis-placeholder").hidden = active;
+    byId("analysis-result").hidden = !active;
+    rows.replaceChildren();
+    segmentList.replaceChildren();
+    segments.hidden = true;
+    segments.open = false;
+    qualityNote.textContent = "";
+    if (!active) return;
+
+    const { mouse, click, wheel, keyboard, quality } = interactionSummary;
+    const wheelTotals = Object.entries(wheel.byUnit).filter(([, item]) => item.count > 0).map(([unit, item]) =>
+      `${item.count} 次 · 水平 ${formatMeasure(item.deltaX, deltaLabels[unit])} / 垂直 ${formatMeasure(item.deltaY, deltaLabels[unit])}`);
+    const readings = [
+      ["鼠标移动", mouse.moveCount, `${mouse.segments.length} 段路径 · ${mouse.steps} 次有效位移 · 总长度 ${formatMeasure(mouse.length, "CSS 像素")}`],
+      ["鼠标点击", click.count, describeIntervals(click.intervals)],
+      ["滚轮", wheel.count, wheelTotals.join(" ｜ ") || "无有效滚轮数据"],
+      ["键盘与输入", `按下 ${keyboard.keyDownCount} · 释放 ${keyboard.keyUpCount} · 输入变化 ${keyboard.inputCount}`, describeIntervals(keyboard.inputIntervals)],
+    ];
+    for (const [label, count, details] of readings) {
+      const row = rows.insertRow();
+      const heading = document.createElement("th");
+      heading.scope = "row";
+      heading.textContent = label;
+      row.append(heading);
+      row.insertCell().textContent = count;
+      row.insertCell().textContent = details;
+    }
+    const items = document.createDocumentFragment();
+    for (const { points, steps, length } of mouse.segments) {
+      const item = document.createElement("li");
+      item.textContent = `${points} 个位置 · ${steps} 次有效位移 · ${formatMeasure(length, "CSS 像素")}`;
+      items.append(item);
+    }
+    segmentList.append(items);
+    segments.hidden = mouse.segments.length === 0;
+    const overflow = quality.overflow ? " · 部分累计量超出数值范围" : "";
+    qualityNote.textContent = `数据质量 · 排除 ${quality.discardedEvents} 条异常事件 · ${quality.unusableMoveSteps} 次位移不可用 · ${quality.unusableInputIntervals} 个输入间隔不可用${overflow}`;
+  }
+
   function renderState() {
     const { status, sample, durationMs, eventCount } = capture;
     const recording = status === "recording";
@@ -142,6 +202,7 @@
     byId("clear-sampling").disabled = sample === null;
     byId("export-interaction").disabled = byId("export-evaluation").disabled = !stopped;
     renderEnvironment();
+    renderAnalysis();
 
     const notes = {
       idle: "停止采集后可查看时间轴并导出。",
@@ -260,6 +321,10 @@
     renderEnvironment();
   });
   byId("export-environment").addEventListener("click", () => download(environmentReport(), "environment"));
+  byId("export-analysis").addEventListener("click", () => {
+    if (interactionSummary === null) return;
+    download({ schemaVersion: 1, kind: "botscope-interaction-analysis", sampleId: capture.sample.id, summary: interactionSummary }, "analysis");
+  });
   byId("export-interaction").addEventListener("click", () => download(capture.interactionReport(), "interaction"));
   byId("export-evaluation").addEventListener("click", () => download(capture.evaluationInput(), "evaluation"));
   byId("event-prev").addEventListener("click", () => { eventPage -= 1; renderEventPage(); });

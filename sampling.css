@@ -32,9 +32,13 @@
 .practice-area label { display: block; margin-bottom: 6px; }
 .practice-note { margin: 10px 18px 17px; color: var(--muted); font-size: 12px; }
 
-.environment-check { margin-bottom: 18px; }
+.environment-check, .interaction-analysis { margin-bottom: 18px; }
 .environment-check .capture-info strong { font-size: 14px; }
 #environment-check-sample { margin-top: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.analysis-note { margin: 0 18px 13px; color: var(--muted); font-size: 13px; }
+#analysis-result .analysis-note { margin-top: 9px; }
+.analysis-note summary { cursor: pointer; }
+.analysis-note ol { margin: 6px 0 0; padding-inline-start: 24px; }
 
 .timeline-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 15px 18px 12px; }
 .timeline-header .panel-heading { padding: 0; }
