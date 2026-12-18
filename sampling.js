@@ -13,11 +13,17 @@
   const pageSize = 50;
   let eventPage = 0;
   let countFrame = null;
+  let environmentObservation = null;
 
   const stateLabels = { idle: "未开始", recording: "采集中", stopped: "已停止" };
   const truthLabels = { human: "人工", automation: "自动化" };
   const typeLabels = { mouseMove: "鼠标移动", click: "鼠标点击", wheel: "滚轮", keyDown: "按下", keyUp: "释放", textInput: "输入变化" };
   const deltaLabels = { "css-px": "CSS 像素", line: "行", page: "页" };
+  const environmentLabels = {
+    declared: "有自动化声明",
+    notObserved: "未观察到自动化声明",
+    unavailable: "自动化声明不可用",
+  };
 
   function renderCounts() {
     for (const [category, count] of Object.entries(capture.counts)) {
@@ -70,6 +76,7 @@
       environment.focus();
       return;
     }
+    environmentObservation = null;
     eventPage = 0;
     resetPractice();
     renderState();
@@ -84,11 +91,38 @@
 
   function clear() {
     capture.clear();
+    environmentObservation = null;
     eventPage = 0;
     errorMessage.hidden = true;
     resetPractice();
     renderState();
     byId("start-sampling").focus();
+  }
+
+  function checkEnvironment() {
+    const webdriver = BrowserEnvironment.readWebdriver(navigator);
+    environmentObservation = { webdriver, sampleId: capture.sample?.id ?? null };
+    renderEnvironment();
+  }
+
+  function environmentReport() {
+    if (capture.status !== "stopped" || environmentObservation?.sampleId !== capture.sample.id) return null;
+    const { sampleId, webdriver } = environmentObservation;
+    return { schemaVersion: 1, kind: "botscope-environment-evidence", sampleId, webdriver };
+  }
+
+  function renderEnvironment() {
+    const observation = environmentObservation;
+    byId("environment-check-result").textContent = observation ? environmentLabels[observation.webdriver] : "尚未检查";
+    let sampleNote = "无需标注即可检查。采集开始后检查可关联样本，停止后可下载证据。";
+    if (observation) {
+      sampleNote = observation.sampleId === null
+        ? "未关联样本。开始采集后可重新检查并关联。"
+        : `关联样本 ${observation.sampleId}`;
+    }
+    byId("environment-check-sample").textContent = sampleNote;
+    byId("clear-environment-check").disabled = observation === null;
+    byId("export-environment").disabled = environmentReport() === null;
   }
 
   function renderState() {
@@ -107,6 +141,7 @@
     byId("stop-sampling").disabled = !recording;
     byId("clear-sampling").disabled = sample === null;
     byId("export-interaction").disabled = byId("export-evaluation").disabled = !stopped;
+    renderEnvironment();
 
     const notes = {
       idle: "停止采集后可查看时间轴并导出。",
@@ -219,6 +254,12 @@
     byId("export-interaction").focus();
   });
   byId("clear-sampling").addEventListener("click", clear);
+  byId("check-environment").addEventListener("click", checkEnvironment);
+  byId("clear-environment-check").addEventListener("click", () => {
+    environmentObservation = null;
+    renderEnvironment();
+  });
+  byId("export-environment").addEventListener("click", () => download(environmentReport(), "environment"));
   byId("export-interaction").addEventListener("click", () => download(capture.interactionReport(), "interaction"));
   byId("export-evaluation").addEventListener("click", () => download(capture.evaluationInput(), "evaluation"));
   byId("event-prev").addEventListener("click", () => { eventPage -= 1; renderEventPage(); });

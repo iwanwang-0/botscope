@@ -115,6 +115,12 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 仅在主动开始后采集测试区内的鼠标、滚轮事件，以及专用练习框的键盘和输入时序。练习框禁止粘贴和拖放，脚本不读取剪贴板、按键值、键码或文本。事件仅存于当前页面内存，停止或清空会擦除练习文字，刷新会丢失样本。下载由用户主动触发，页面无外发和第三方脚本。请使用合成测试字符与匿名标识。
 
+### 本地浏览器环境检查
+
+在「交互采集」页点击「检查浏览器环境」，读取当前页面的标准属性 `navigator.webdriver`。`true` 对应「有自动化声明」(`declared`)，`false` 对应「未观察到自动化声明」(`notObserved`)。属性缺失、类型不符或读取异常时显示「自动化声明不可用」(`unavailable`)。这个读数只描述浏览器声明。未观察到声明或读取不可用时，操作者身份仍然未知。
+
+检查无需填写真值、环境标识或开始采集。独立检查只显示结果，随后开始采集会清除它。若需与样本关联，请在本轮开始后或停止后主动检查。停止后可单独下载 `*-environment.json`，字段仅有 `schemaVersion: 1`、`kind: "botscope-environment-evidence"`、`sampleId` 和 `webdriver` 状态。交互样本和评估输入保持各自的原格式，可照常用于批量关联。结果仅保存在页面内存中，重新检查会替换当前结果，「清除环境结果」、清空采集或开始新一轮均可清除。
+
 ## 测试
 
 ```sh
@@ -132,6 +138,13 @@ BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium n
 ```sh
 node --test tests/interaction-sample.test.cjs
 BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/sampling-smoke.cjs
+```
+
+本地环境检查的单测使用模拟属性值和异常。Chromium 冒烟使用未修改声明值的正常自动化会话，验证真实读数和样本关联的隔离。
+
+```sh
+node --test tests/browser-environment.test.cjs
+BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/environment-smoke.cjs
 ```
 
 批量关联逻辑和本地 HTTP 冒烟使用合成样本与日志。
