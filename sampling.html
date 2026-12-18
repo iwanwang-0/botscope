@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BotScope · 交互采集</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="sampling.css">
+  <script defer src="evaluation.js"></script>
+  <script defer src="interaction-sample.js"></script>
+  <script defer src="sampling.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <span class="brand"><span class="brand-mark" aria-hidden="true"></span>BotScope</span>
+      <nav class="site-nav" aria-label="工具">
+        <a href="index.html">离线评估</a>
+        <a href="sampling.html" aria-current="page">交互采集</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell sampling">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">交互样本采集</h1>
+        <p>标注真值后开始采集，在测试区内完成操作，停止后复核并导出。</p>
+      </div>
+    </section>
+
+    <div class="sampling-grid">
+      <section class="panel setup" aria-labelledby="setup-title">
+        <div class="panel-heading">
+          <h2 id="setup-title">样本设置</h2>
+          <p>真值由实验者标注。</p>
+        </div>
+        <div class="setup-fields">
+          <label for="truth">样本真值</label>
+          <select id="truth" required>
+            <option value="">请选择</option>
+            <option value="human">人工</option>
+            <option value="automation">自动化</option>
+          </select>
+          <label for="environment">环境标识</label>
+          <input id="environment" type="text" maxlength="64" placeholder="例如 offline-lab-a" autocomplete="off" spellcheck="false" required>
+          <p id="sampling-error" class="import-error" role="alert" hidden></p>
+          <div class="actions">
+            <button type="button" id="start-sampling" class="button primary">开始采集</button>
+            <button type="button" id="stop-sampling" class="button" disabled>停止</button>
+            <button type="button" id="clear-sampling" class="button quiet" disabled>清空</button>
+          </div>
+        </div>
+        <div class="capture-info" role="status">
+          <span class="capture-state" id="capture-state" data-status="idle">未开始</span>
+          <div id="capture-meta" hidden>
+            <strong id="capture-id"></strong>
+            <p id="capture-label"></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel practice" aria-labelledby="practice-title">
+        <div class="panel-heading">
+          <h2 id="practice-title">专用测试区</h2>
+          <p>采集范围为下方虚线框。练习框只记录键盘和输入事件的时序。</p>
+        </div>
+        <div class="practice-area" id="practice-area" data-status="idle">
+          <div class="practice-controls">
+            <div class="click-practice">
+              <p>移动鼠标并点击目标</p>
+              <button type="button" id="practice-target" class="button" aria-pressed="false">切换目标状态</button>
+            </div>
+            <div class="wheel-practice" id="wheel-practice" tabindex="0" role="region" aria-label="滚轮练习">
+              <div><strong>滚轮练习</strong><span>在此处向下滚动</span></div>
+              <div><strong>继续滚动</strong><span>可以往返练习</span></div>
+              <div><strong>滚动终点</strong><span>向上滚动可回到起点</span></div>
+            </div>
+          </div>
+          <label for="practice-input">键盘练习</label>
+          <input id="practice-input" type="text" placeholder="输入任意练习字符" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </div>
+        <p class="practice-note">仅在当前页面内存中保留事件。停止或清空时会擦除练习文字。</p>
+      </section>
+    </div>
+
+    <section class="panel timeline" aria-labelledby="timeline-title">
+      <div class="timeline-header">
+        <div class="panel-heading">
+          <h2 id="timeline-title">交互时间轴</h2>
+          <p id="timeline-note">停止采集后可查看时间轴并导出。</p>
+        </div>
+        <div class="actions">
+          <button type="button" id="export-interaction" class="button primary" disabled>导出交互样本</button>
+          <button type="button" id="export-evaluation" class="button" disabled>导出评估输入</button>
+        </div>
+      </div>
+      <dl class="event-counts" aria-label="事件计数">
+        <div data-category="move"><dt>鼠标移动</dt><dd id="count-move">0</dd></div>
+        <div data-category="click"><dt>鼠标点击</dt><dd id="count-click">0</dd></div>
+        <div data-category="wheel"><dt>滚轮</dt><dd id="count-wheel">0</dd></div>
+        <div data-category="keyboard"><dt>键盘与输入</dt><dd id="count-keyboard">0</dd></div>
+      </dl>
+      <div id="timeline-chart" class="timeline-chart" aria-hidden="true" hidden>
+        <div class="timeline-axis"><span>0 ms</span><span id="timeline-end"></span></div>
+        <div data-category="move"><span>移动</span><div class="timeline-track" id="track-move"></div></div>
+        <div data-category="click"><span>点击</span><div class="timeline-track" id="track-click"></div></div>
+        <div data-category="wheel"><span>滚轮</span><div class="timeline-track" id="track-wheel"></div></div>
+        <div data-category="keyboard"><span>键盘</span><div class="timeline-track" id="track-keyboard"></div></div>
+      </div>
+      <div id="timeline-details" hidden>
+        <div class="table-scroll" role="region" aria-label="事件明细" tabindex="0">
+          <table class="event-table" aria-label="按时间排序的事件">
+            <thead><tr><th scope="col">相对时间</th><th scope="col">事件</th><th scope="col">采集值</th></tr></thead>
+            <tbody id="event-rows"></tbody>
+          </table>
+        </div>
+        <div class="timeline-pagination" id="event-pagination" hidden>
+          <span id="event-page" role="status"></span>
+          <div class="actions">
+            <button type="button" id="event-prev" class="button">上一页</button>
+            <button type="button" id="event-next" class="button">下一页</button>
+          </div>
+        </div>
+      </div>
+      <p class="timeline-export-note">评估输入仅含标注和样本信息，可导入离线评估页。未匹配检测记录的样本显示为「无检测记录」。</p>
+    </section>
+  </main>
+</body>
+</html>

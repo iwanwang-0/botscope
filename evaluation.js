@@ -155,7 +155,7 @@ const BotScope = (() => {
     return { dataset, summary, outcomes };
   }
 
-  return { evaluateDataset, evaluateJson };
+  return { evaluateDataset, evaluateJson, validateDataset };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = BotScope;

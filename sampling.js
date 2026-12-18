@@ -1,0 +1,233 @@
+"use strict";
+
+(() => {
+  const { Capture, categories } = InteractionSampling;
+  const capture = new Capture();
+  const byId = (id) => document.getElementById(id);
+  const truth = byId("truth");
+  const environment = byId("environment");
+  const practiceArea = byId("practice-area");
+  const practiceInput = byId("practice-input");
+  const practiceTarget = byId("practice-target");
+  const errorMessage = byId("sampling-error");
+  const pageSize = 50;
+  let eventPage = 0;
+  let countFrame = null;
+
+  const stateLabels = { idle: "未开始", recording: "采集中", stopped: "已停止" };
+  const truthLabels = { human: "人工", automation: "自动化" };
+  const typeLabels = { mouseMove: "鼠标移动", click: "鼠标点击", wheel: "滚轮", keyDown: "按下", keyUp: "释放", textInput: "输入变化" };
+  const deltaLabels = { "css-px": "CSS 像素", line: "行", page: "页" };
+
+  function renderCounts() {
+    for (const [category, count] of Object.entries(capture.counts)) {
+      byId(`count-${category}`).textContent = count;
+    }
+  }
+
+  function record(type, details) {
+    if (capture.record(type, performance.now(), details) && countFrame === null) {
+      countFrame = requestAnimationFrame(() => {
+        countFrame = null;
+        renderCounts();
+      });
+    }
+  }
+
+  function position(event) {
+    const { left, right, top, bottom } = practiceArea.getBoundingClientRect();
+    const { clientX, clientY } = event;
+    if (!(clientX >= left && clientX < right && clientY >= top && clientY < bottom)) return null;
+    return { x: clientX - left, y: clientY - top };
+  }
+
+  function resetPractice() {
+    practiceInput.value = "";
+    practiceTarget.setAttribute("aria-pressed", "false");
+    byId("wheel-practice").scrollTop = 0;
+  }
+
+  function sampleId() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return `INT-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  function start() {
+    errorMessage.hidden = true;
+    if (!truth.value) {
+      errorMessage.textContent = "请选择样本真值。";
+      errorMessage.hidden = false;
+      truth.focus();
+      return;
+    }
+    try {
+      capture.start({
+        id: sampleId(), environmentId: environment.value, truth: truth.value, sampledAt: new Date().toISOString(),
+      }, performance.now());
+    } catch (error) {
+      errorMessage.textContent = error.message.replace("samples[0].environmentId · ", "环境标识");
+      errorMessage.hidden = false;
+      environment.focus();
+      return;
+    }
+    eventPage = 0;
+    resetPractice();
+    renderState();
+    byId("stop-sampling").focus();
+  }
+
+  function stop() {
+    capture.stop(performance.now());
+    practiceInput.value = "";
+    renderState();
+  }
+
+  function clear() {
+    capture.clear();
+    eventPage = 0;
+    errorMessage.hidden = true;
+    resetPractice();
+    renderState();
+    byId("start-sampling").focus();
+  }
+
+  function renderState() {
+    const { status, sample, durationMs, eventCount } = capture;
+    const recording = status === "recording";
+    const stopped = status === "stopped";
+    byId("capture-state").textContent = stateLabels[status];
+    byId("capture-state").dataset.status = status;
+    byId("capture-meta").hidden = sample === null;
+    byId("capture-id").textContent = sample?.id ?? "";
+    byId("capture-label").textContent = sample ? `${truthLabels[sample.truth]} · ${sample.environmentId}` : "";
+    practiceArea.dataset.status = status;
+    truth.disabled = environment.disabled = recording;
+    byId("start-sampling").disabled = recording;
+    byId("start-sampling").textContent = stopped ? "开始新一轮" : "开始采集";
+    byId("stop-sampling").disabled = !recording;
+    byId("clear-sampling").disabled = sample === null;
+    byId("export-interaction").disabled = byId("export-evaluation").disabled = !stopped;
+
+    const notes = {
+      idle: "停止采集后可查看时间轴并导出。",
+      recording: "事件计数实时更新，停止后查看时间轴。",
+      stopped: `共 ${eventCount} 条事件，用时 ${durationMs} ms。开始新一轮会替换此样本。`,
+    };
+    byId("timeline-note").textContent = notes[status];
+    byId("timeline-chart").hidden = byId("timeline-details").hidden = !stopped || eventCount === 0;
+    renderCounts();
+    drawChart();
+    renderEventPage();
+  }
+
+  function drawChart() {
+    const bins = { move: new Set(), click: new Set(), wheel: new Set(), keyboard: new Set() };
+    const duration = capture.durationMs ?? 0;
+    const span = Math.max(duration, 1);
+    for (const { type, atMs } of capture.events()) {
+      bins[categories[type]].add(Math.round(atMs / span * 90));
+    }
+    byId("timeline-end").textContent = `${duration} ms`;
+    for (const [category, occupied] of Object.entries(bins)) {
+      const marks = Array.from(occupied, (bin) => {
+        const mark = document.createElement("i");
+        mark.style.left = `${bin / 90 * 100}%`;
+        return mark;
+      });
+      byId(`track-${category}`).replaceChildren(...marks);
+    }
+  }
+
+  function eventDetails(event) {
+    switch (event.type) {
+      case "mouseMove": {
+        const offset = event.dx === null ? "" : ` · 位移 (${event.dx}, ${event.dy})`;
+        return `位置 (${event.x}, ${event.y})${offset} CSS 像素`;
+      }
+      case "click": return `位置 (${event.x}, ${event.y}) CSS 像素`;
+      case "wheel": return `位置 (${event.x}, ${event.y}) CSS 像素 · 滚动量 (${event.deltaX}, ${event.deltaY}) ${deltaLabels[event.deltaUnit]}`;
+      case "textInput": return event.intervalMs === null ? "本轮首次输入变化" : `距上次输入变化 ${event.intervalMs} ms`;
+      default: return "仅记录相对时间";
+    }
+  }
+
+  function renderEventPage() {
+    const offset = eventPage * pageSize;
+    const total = capture.status === "stopped" ? capture.eventCount : 0;
+    const events = total > 0 ? capture.events(offset, pageSize) : [];
+    const rows = events.map((event) => {
+      const row = document.createElement("tr");
+      for (const value of [`${event.atMs} ms`, typeLabels[event.type], eventDetails(event)]) {
+        row.insertCell().textContent = value;
+      }
+      return row;
+    });
+    byId("event-rows").replaceChildren(...rows);
+    byId("event-pagination").hidden = total <= pageSize;
+    byId("event-page").textContent = total > 0 ? `${offset + 1}–${offset + events.length} / ${total} 条` : "";
+    byId("event-prev").disabled = eventPage === 0;
+    byId("event-next").disabled = offset + events.length >= total;
+  }
+
+  function download(report, suffix) {
+    if (report === null) return;
+    const blob = new Blob([`${JSON.stringify(report, null, 2)}\n`], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${capture.sample.id}-${suffix}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  practiceArea.addEventListener("pointermove", (event) => {
+    if (capture.status !== "recording" || event.pointerType !== "mouse") return;
+    const point = position(event);
+    if (point) record("mouseMove", point);
+    else capture.resetPointer();
+  });
+  practiceArea.addEventListener("pointerleave", () => capture.resetPointer());
+  practiceArea.addEventListener("click", (event) => {
+    if (capture.status !== "recording" || event.detail === 0 || (event.pointerType && event.pointerType !== "mouse")) return;
+    const point = position(event);
+    if (point) record("click", point);
+  });
+  practiceArea.addEventListener("wheel", (event) => {
+    if (capture.status !== "recording") return;
+    const point = position(event);
+    const deltaUnit = ["css-px", "line", "page"][event.deltaMode];
+    if (point && deltaUnit) record("wheel", { x: point.x, y: point.y, deltaUnit, deltaX: event.deltaX, deltaY: event.deltaY });
+  }, { passive: true });
+
+  practiceTarget.addEventListener("click", () => {
+    const pressed = practiceTarget.getAttribute("aria-pressed") === "true";
+    practiceTarget.setAttribute("aria-pressed", String(!pressed));
+  });
+  for (const [name, type] of [["keydown", "keyDown"], ["keyup", "keyUp"], ["input", "textInput"]]) {
+    practiceInput.addEventListener(name, () => {
+      if (document.activeElement === practiceInput) record(type);
+    });
+  }
+  practiceInput.addEventListener("paste", (event) => event.preventDefault());
+  practiceInput.addEventListener("drop", (event) => event.preventDefault());
+
+  byId("start-sampling").addEventListener("click", start);
+  byId("stop-sampling").addEventListener("click", () => {
+    stop();
+    byId("export-interaction").focus();
+  });
+  byId("clear-sampling").addEventListener("click", clear);
+  byId("export-interaction").addEventListener("click", () => download(capture.interactionReport(), "interaction"));
+  byId("export-evaluation").addEventListener("click", () => download(capture.evaluationInput(), "evaluation"));
+  byId("event-prev").addEventListener("click", () => { eventPage -= 1; renderEventPage(); });
+  byId("event-next").addEventListener("click", () => { eventPage += 1; renderEventPage(); });
+  window.addEventListener("blur", () => capture.resetPointer());
+  window.addEventListener("pagehide", () => {
+    if (capture.status === "recording") stop();
+    else practiceInput.value = "";
+  });
+  resetPractice();
+  renderState();
+})();
