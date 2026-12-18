@@ -148,6 +148,22 @@ node --test tests/regression.test.cjs
 BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/regression-smoke.cjs
 ```
 
+### 离线端到端验收
+
+从仓库根目录以回环地址启动静态服务，再在另一个终端运行测试。依赖为 Python 3、Node.js 18 或更新版、可解析的 Playwright 和 Chromium。`CHROMIUM_EXECUTABLE_PATH` 可指向系统 Chromium，省略时使用 Playwright 安装的 Chromium。
+
+```sh
+python3 -m http.server 4173 --bind 127.0.0.1
+```
+
+```sh
+BOTSCOPE_URL=http://127.0.0.1:4173/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/offline-e2e.cjs
+```
+
+测试从「离线评估」经「交互采集」开始，将浏览器实际下载的自动化样本与四条合成真值样本、一份基线日志和一份候选日志关联。两版评估输入均从单版入口回读，再将基线报告和候选评估输入上传到「版本对比」，下载结果并复算。手算预期为两版覆盖率均 `4/5`，检出率 `1/2 → 2/2`，漏报率 `1/2 → 0/2`，人工误报率 `1/2 → 0/2`，平均延迟 `250 → 265 ms`。共同判定 `3/5`，一致 `2/3`，共同自动化检出均 `1/1`，共同人工误报 `1/2 → 0/2`。
+
+测试校验下载文件中的样本 ID 和采样时间、判定和处置含义、练习文字及键值省略和原始事件隔离。浏览器仅允许本地静态资源请求，测试文件在结束后清理。验证范围为本地 HTTP Chromium 和合成操作，真人采样、其他浏览器及真实平台数据留待单独验收。
+
 ## 项目约定
 
 - 页面用原生 HTML、CSS 和 JavaScript。`evaluation.js` 管理评估契约与计算，`interaction-sample.js` 管理单轮采集状态与事件格式。页面无需构建、外部资源或运行时依赖。
