@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BotScope · 离线检测评估</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="evaluation.js"></script>
+  <script defer src="sample-data.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <span class="brand"><span class="brand-mark" aria-hidden="true"></span>BotScope</span>
+      <span class="local-label">本地离线</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">离线检测评估</h1>
+        <p>将样本真值与检测记录对齐，查看误判、覆盖率和检测延迟。</p>
+      </div>
+      <div class="actions">
+        <button type="button" id="load-sample" class="button quiet">载入模拟样例</button>
+        <button type="button" id="import-file" class="button">导入 JSON</button>
+        <button type="button" id="export-report" class="button primary">导出报告</button>
+        <input type="file" id="dataset-file" accept=".json,application/json" hidden>
+      </div>
+    </section>
+
+    <div class="data-strip">
+      <div class="data-state" role="status">
+        <span id="source-label" class="source-label"></span>
+        <span id="dataset-meta"></span>
+      </div>
+      <span id="data-note"></span>
+    </div>
+    <p id="import-error" class="import-error" role="alert" hidden></p>
+
+    <section class="metrics" aria-label="评估指标">
+      <article class="metric coverage" id="coverage">
+        <h2>检测覆盖率</h2>
+        <strong class="metric-value"></strong>
+        <p class="metric-count"></p>
+        <span class="metric-basis">已判定 / 全部样本</span>
+      </article>
+      <article class="metric" id="automatedDetection">
+        <h2>自动化检出率</h2>
+        <strong class="metric-value"></strong>
+        <p class="metric-count"></p>
+        <span class="metric-basis">检出 / 已判定自动化</span>
+      </article>
+      <article class="metric" id="falseNegative">
+        <h2>漏报率</h2>
+        <strong class="metric-value"></strong>
+        <p class="metric-count"></p>
+        <span class="metric-basis">漏报 / 已判定自动化</span>
+      </article>
+      <article class="metric" id="falsePositive">
+        <h2>人工误报率</h2>
+        <strong class="metric-value"></strong>
+        <p class="metric-count"></p>
+        <span class="metric-basis">误报 / 已判定人工</span>
+      </article>
+      <article class="metric" id="latency">
+        <h2>平均检测延迟</h2>
+        <strong class="metric-value"></strong>
+        <p class="metric-count"></p>
+        <span class="metric-basis">可计算 / 已判定样本</span>
+      </article>
+    </section>
+
+    <div class="overview">
+      <section class="panel" aria-labelledby="matrix-title">
+        <div class="panel-heading">
+          <h2 id="matrix-title">混淆矩阵</h2>
+          <p>按真值与检测判定计数。三类未判定分别列出。</p>
+        </div>
+        <div class="table-scroll matrix-scroll" role="region" aria-labelledby="matrix-title" tabindex="0">
+          <table class="matrix" aria-labelledby="matrix-title">
+            <thead>
+              <tr>
+                <th scope="col">真值 ↓ / 判定 →</th>
+                <th scope="col">判为自动化</th>
+                <th scope="col">判为人工</th>
+                <th scope="col">判定不确定</th>
+                <th scope="col">缺失判定</th>
+                <th scope="col">无检测记录</th>
+              </tr>
+            </thead>
+            <tbody id="matrix-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel completeness" aria-labelledby="completeness-title">
+        <div class="panel-heading">
+          <h2 id="completeness-title">判定完整性</h2>
+          <p id="completeness-summary"></p>
+        </div>
+        <div class="coverage-bar" aria-hidden="true"><span id="coverage-fill"></span></div>
+        <dl class="completeness-list">
+          <div><dt><span class="dot decided" aria-hidden="true"></span>已判定</dt><dd id="count-decided"></dd></div>
+          <div><dt><span class="dot" aria-hidden="true"></span>判定不确定</dt><dd id="count-uncertain"></dd></div>
+          <div><dt><span class="dot" aria-hidden="true"></span>缺失判定</dt><dd id="count-missingVerdict"></dd></div>
+          <div><dt><span class="dot" aria-hidden="true"></span>无检测记录</dt><dd id="count-noRecord"></dd></div>
+        </dl>
+      </section>
+    </div>
+
+    <section class="panel details" aria-labelledby="details-title">
+      <div class="details-header">
+        <div class="panel-heading">
+          <h2 id="details-title">样本明细</h2>
+          <p>时间统一为 UTC。处置与判定独立记录。</p>
+        </div>
+        <div class="filters" role="group" aria-label="筛选样本">
+          <button type="button" data-filter="all" aria-pressed="true">全部 <span></span></button>
+          <button type="button" data-filter="incorrect" aria-pressed="false">误判 <span></span></button>
+          <button type="button" data-filter="undecided" aria-pressed="false">未判定 <span></span></button>
+        </div>
+      </div>
+      <div class="table-scroll details-scroll" role="region" aria-labelledby="details-title" tabindex="0">
+        <table class="sample-table" aria-labelledby="details-title">
+          <thead>
+            <tr>
+              <th scope="col">样本 / 环境</th>
+              <th scope="col">真值</th>
+              <th scope="col">检测判定</th>
+              <th scope="col">评估结果</th>
+              <th scope="col">处置</th>
+              <th scope="col">样本时间</th>
+              <th scope="col">检测时间</th>
+              <th scope="col" class="numeric">延迟</th>
+            </tr>
+          </thead>
+          <tbody id="sample-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
