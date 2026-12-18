@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="styles.css">
   <script defer src="evaluation.js"></script>
   <script defer src="sample-data.js"></script>
+  <script defer src="batch-matching.js"></script>
+  <script defer src="batch-import.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -30,6 +32,7 @@
       <div class="actions">
         <button type="button" id="load-sample" class="button quiet">载入模拟样例</button>
         <button type="button" id="import-file" class="button">导入 JSON</button>
+        <button type="button" id="open-batch" class="button">批量关联</button>
         <button type="button" id="export-report" class="button primary">导出报告</button>
         <input type="file" id="dataset-file" accept=".json,application/json" hidden>
       </div>
@@ -40,7 +43,10 @@
         <span id="source-label" class="source-label"></span>
         <span id="dataset-meta"></span>
       </div>
-      <span id="data-note"></span>
+      <div class="data-actions">
+        <span id="data-note"></span>
+        <button type="button" id="export-dataset" class="text-button">导出评估输入</button>
+      </div>
     </div>
     <p id="import-error" class="import-error" role="alert" hidden></p>
 
@@ -146,5 +152,54 @@
       </div>
     </section>
   </main>
+
+  <dialog id="batch-dialog" class="batch-dialog" aria-labelledby="batch-title" aria-describedby="batch-description">
+    <div class="batch-heading">
+      <h2 id="batch-title">批量关联样本</h2>
+      <p id="batch-description">选择带真值的样本文件，再按样本 ID 关联可选检测日志。确认后替换当前评估。</p>
+    </div>
+    <div class="batch-files">
+      <section class="batch-file" aria-labelledby="batch-samples-title">
+        <h3 id="batch-samples-title">真值样本</h3>
+        <p id="batch-samples-status" role="status">尚未选择样本</p>
+        <input type="file" id="batch-samples-input" accept=".json,application/json" multiple hidden>
+        <div class="actions">
+          <button type="button" id="batch-choose-samples" class="button" autofocus>选择多个样本 JSON</button>
+        </div>
+      </section>
+      <section class="batch-file" aria-labelledby="batch-detections-title">
+        <h3 id="batch-detections-title">检测日志（可选）</h3>
+        <p id="batch-detections-status" role="status">尚未选择检测日志</p>
+        <input type="file" id="batch-detections-input" accept=".json,application/json" hidden>
+        <div class="actions">
+          <button type="button" id="batch-choose-detections" class="button">选择检测日志 JSON</button>
+          <button type="button" id="batch-clear-detections" class="text-button" disabled>移除日志</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="batch-preview-controls actions">
+      <button type="button" id="batch-load-example" class="text-button">载入批量模拟样例</button>
+      <button type="button" id="batch-preview" class="button" disabled>生成预览</button>
+    </div>
+    <section id="batch-preview-results" class="batch-preview-results" aria-labelledby="batch-preview-title" hidden>
+      <h3 id="batch-preview-title">关联预览</h3>
+      <dl class="batch-totals">
+        <div><dt>样本总数</dt><dd id="batch-count-samples"></dd></div>
+        <div><dt>已匹配</dt><dd id="batch-count-matched"></dd></div>
+        <div><dt>无检测记录</dt><dd id="batch-count-noRecord"></dd></div>
+        <div><dt>孤立检测记录</dt><dd id="batch-count-orphan"></dd></div>
+        <div><dt>明确判定</dt><dd id="batch-count-decided"></dd></div>
+        <div><dt>缺失判定</dt><dd id="batch-count-missingVerdict"></dd></div>
+        <div><dt>判定不确定</dt><dd id="batch-count-uncertain"></dd></div>
+      </dl>
+      <p>已匹配包含缺失判定和不确定判定。覆盖率按明确判定数计算。</p>
+    </section>
+    <p id="batch-error" class="import-error" role="alert" hidden></p>
+    <div class="batch-footer actions">
+      <button type="button" id="batch-cancel" class="button quiet">取消</button>
+      <button type="button" id="batch-confirm" class="button primary" disabled>确认导入</button>
+    </div>
+  </dialog>
 </body>
 </html>

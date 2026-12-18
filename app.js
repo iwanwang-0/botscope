@@ -179,13 +179,12 @@
     errorMessage.hidden = false;
   }
 
-  function exportReport() {
-    const report = { reportVersion: 1, source: activeSource, ...activeEvaluation };
-    const blob = new Blob([`${JSON.stringify(report, null, 2)}\n`], { type: "application/json" });
+  function downloadJson(filename, data) {
+    const blob = new Blob([`${JSON.stringify(data, null, 2)}\n`], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = element("a");
     link.href = url;
-    link.download = "botscope-report.json";
+    link.download = filename;
     document.body.append(link);
     link.click();
     link.remove();
@@ -194,7 +193,18 @@
 
   byId("load-sample").addEventListener("click", loadSample);
   byId("import-file").addEventListener("click", () => fileInput.click());
-  byId("export-report").addEventListener("click", exportReport);
+  byId("export-report").addEventListener("click", () => {
+    downloadJson("botscope-report.json", { reportVersion: 1, source: activeSource, ...activeEvaluation });
+  });
+  byId("export-dataset").addEventListener("click", () => downloadJson("botscope-evaluation.json", activeEvaluation.dataset));
+  const openBatch = setupBatchImport((evaluation, source) => {
+    errorMessage.hidden = true;
+    showEvaluation(evaluation, source);
+  });
+  byId("open-batch").addEventListener("click", () => {
+    loadRevision += 1;
+    openBatch();
+  });
   fileInput.addEventListener("change", () => {
     const [file] = fileInput.files;
     fileInput.value = "";

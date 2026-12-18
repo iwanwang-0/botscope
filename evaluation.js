@@ -66,35 +66,40 @@ const BotScope = (() => {
       return { id, environmentId, truth, sampledAt };
     });
 
-    const detectionIds = new Set();
     const records = input.detections === undefined ? [] : input.detections;
-    const detections = array(records, "detections").map((record, index) => {
+    const detections = validateDetections(records, sampleTimes);
+    return { schemaVersion: 1, samples, detections };
+  }
+
+  function validateDetections(records, sampleTimes = null) {
+    const detectionIds = new Set();
+    return array(records, "detections").map((record, index) => {
       const path = `detections[${index}]`;
       fields(record, ["sampleId", "verdict", "action", "decidedAt"], path);
       const sampleId = identifier(record.sampleId, `${path}.sampleId`);
-      if (!sampleTimes.has(sampleId)) fail(`${path}.sampleId`, "找不到对应样本");
+      if (sampleTimes !== null && !sampleTimes.has(sampleId)) fail(`${path}.sampleId`, "找不到对应样本");
       if (detectionIds.has(sampleId)) fail(`${path}.sampleId`, "同一样本有重复检测记录");
       detectionIds.add(sampleId);
       const verdict = record.verdict == null ? null : enumValue(record.verdict, verdicts, `${path}.verdict`);
       const action = record.action == null ? null : enumValue(record.action, actions, `${path}.action`);
       const decidedAt = record.decidedAt == null ? null : timestamp(record.decidedAt, `${path}.decidedAt`);
-      if (decidedAt !== null && Date.parse(decidedAt) < sampleTimes.get(sampleId)) {
+      if (sampleTimes !== null && decidedAt !== null && Date.parse(decidedAt) < sampleTimes.get(sampleId)) {
         fail(`${path}.decidedAt`, "检测时间早于样本时间");
       }
       return { sampleId, verdict, action, decidedAt };
     });
-
-    return { schemaVersion: 1, samples, detections };
   }
 
-  function evaluateJson(text) {
-    let input;
+  function parseJson(text) {
     try {
-      input = JSON.parse(text.replace(/^\uFEFF/, ""));
+      return JSON.parse(text.replace(/^\uFEFF/, ""));
     } catch {
       throw new Error("文件不是有效的 JSON");
     }
-    return evaluateDataset(input);
+  }
+
+  function evaluateJson(text) {
+    return evaluateDataset(parseJson(text));
   }
 
   function newMatrixRow() {
@@ -155,7 +160,7 @@ const BotScope = (() => {
     return { dataset, summary, outcomes };
   }
 
-  return { evaluateDataset, evaluateJson, validateDataset };
+  return { evaluateDataset, evaluateJson, validateDataset, validateDetections, parseJson };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = BotScope;
