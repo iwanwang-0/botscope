@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BotScope · 版本对比</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="regression.css">
+  <script defer src="evaluation.js"></script>
+  <script defer src="regression.js"></script>
+  <script defer src="regression-example.js"></script>
+  <script defer src="download-json.js"></script>
+  <script defer src="regression-ui.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <span class="brand"><span class="brand-mark" aria-hidden="true"></span>BotScope</span>
+      <nav class="site-nav" aria-label="工具">
+        <a href="index.html">离线评估</a>
+        <a href="sampling.html">交互采集</a>
+        <a href="regression.html" aria-current="page">版本对比</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell regression">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">离线版本对比</h1>
+        <p>用同一批样本查看候选版的误判变化、判定覆盖和检测延迟。</p>
+      </div>
+      <div class="actions">
+        <button type="button" class="button" id="load-regression-example">载入模拟对照</button>
+        <button type="button" class="button primary" id="export-regression" disabled>导出对比 JSON</button>
+      </div>
+    </section>
+
+    <div class="version-grid">
+      <section class="panel version-panel" aria-labelledby="baseline-title">
+        <div class="panel-heading">
+          <h2 id="baseline-title">基线版</h2>
+          <p id="baseline-status" role="status">尚未导入</p>
+        </div>
+        <div class="version-fields">
+          <div>
+            <label for="baseline-label">基线版本名称（可选）</label>
+            <input type="text" id="baseline-label" placeholder="例如 v1.0" maxlength="64" autocomplete="off">
+          </div>
+          <button type="button" class="button" id="choose-baseline">导入基线 JSON</button>
+          <input type="file" id="baseline-file" accept=".json,application/json" hidden>
+        </div>
+      </section>
+      <section class="panel version-panel" aria-labelledby="candidate-title">
+        <div class="panel-heading">
+          <h2 id="candidate-title">候选版</h2>
+          <p id="candidate-status" role="status">尚未导入</p>
+        </div>
+        <div class="version-fields">
+          <div>
+            <label for="candidate-label">候选版本名称（可选）</label>
+            <input type="text" id="candidate-label" placeholder="例如 v1.1" maxlength="64" autocomplete="off">
+          </div>
+          <button type="button" class="button" id="choose-candidate">导入候选 JSON</button>
+          <input type="file" id="candidate-file" accept=".json,application/json" hidden>
+        </div>
+      </section>
+    </div>
+    <p id="regression-error" class="import-error" role="alert" hidden></p>
+    <p id="regression-empty" class="data-strip">可使用标准评估输入或单版报告。两版均导入并通过校验后会自动生成对比。</p>
+
+    <div id="regression-results" hidden>
+      <section class="panel regression-metrics" aria-labelledby="comparison-title">
+        <div class="regression-heading">
+          <div class="panel-heading">
+            <h2 id="comparison-title">指标对比</h2>
+            <p>差值为候选减基线。两版的有效判定数和指标分母可能不同。</p>
+          </div>
+          <div class="regression-control">
+            <label for="regression-environment">环境</label>
+            <select id="regression-environment"></select>
+          </div>
+        </div>
+        <p class="comparison-scope" id="comparison-scope" role="status"></p>
+        <div class="table-scroll" role="region" aria-labelledby="comparison-title" tabindex="0">
+          <table class="regression-table" aria-labelledby="comparison-title">
+            <thead>
+              <tr><th scope="col">指标</th><th scope="col">基线版</th><th scope="col">候选版</th><th scope="col">差值</th></tr>
+            </thead>
+            <tbody id="regression-metric-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel regression-details" aria-labelledby="transitions-title">
+        <div class="regression-heading">
+          <div class="panel-heading">
+            <h2 id="transitions-title">逐样本变化</h2>
+            <p>只有两版均有明确判定时，才会计入修复或退化。</p>
+          </div>
+          <div class="regression-control">
+            <label for="regression-filter">筛选样本</label>
+            <select id="regression-filter">
+              <option value="all">全部样本</option>
+              <option value="changed">有变化</option>
+              <option value="fixed">修复</option>
+              <option value="regressed">退化</option>
+              <option value="newlyDecided">新增明确判定</option>
+              <option value="lostDecision">失去明确判定</option>
+              <option value="bothUndecided">双方均未判定</option>
+              <option value="unchanged">明确判定未变</option>
+              <option value="actionChanged">处置变化</option>
+            </select>
+          </div>
+        </div>
+        <dl class="transition-counts" id="transition-counts" aria-label="判定变化计数"></dl>
+        <p class="comparison-scope" id="visible-samples" role="status"></p>
+        <div class="table-scroll" role="region" aria-labelledby="transitions-title" tabindex="0">
+          <table class="sample-table regression-table" aria-labelledby="transitions-title">
+            <thead>
+              <tr>
+                <th scope="col">样本 / 环境</th><th scope="col">真值</th><th scope="col">基线判定</th><th scope="col">候选判定</th>
+                <th scope="col">判定变化</th><th scope="col">基线处置</th><th scope="col">候选处置</th><th scope="col">处置变化</th>
+              </tr>
+            </thead>
+            <tbody id="transition-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
