@@ -93,6 +93,26 @@
         </div>
       </section>
 
+      <section class="panel regression-metrics" aria-labelledby="consistency-title">
+        <div class="panel-heading">
+          <h2 id="consistency-title">判定一致性</h2>
+          <p>只比较双方给出的明确判定。一致的判定仍可能与真值不符。</p>
+        </div>
+        <dl class="consistency-summary" id="consistency-summary" aria-live="polite"></dl>
+        <div class="panel-heading">
+          <h3 id="shared-metrics-title">共同样本指标</h3>
+          <p>只纳入双方均明确判定的样本。每项指标对两版使用相同的真值分母。</p>
+        </div>
+        <div class="table-scroll" role="region" aria-labelledby="shared-metrics-title" tabindex="0">
+          <table class="regression-table" aria-labelledby="shared-metrics-title">
+            <thead>
+              <tr><th scope="col">指标</th><th scope="col">基线版</th><th scope="col">候选版</th><th scope="col">差值</th></tr>
+            </thead>
+            <tbody id="shared-metric-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="panel regression-details" aria-labelledby="transitions-title">
         <div class="regression-heading">
           <div class="panel-heading">
@@ -103,6 +123,7 @@
             <label for="regression-filter">筛选样本</label>
             <select id="regression-filter">
               <option value="all">全部样本</option>
+              <option value="sharedDecision">双方均有明确判定</option>
               <option value="changed">有变化</option>
               <option value="fixed">修复</option>
               <option value="regressed">退化</option>

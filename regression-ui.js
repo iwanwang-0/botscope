@@ -45,7 +45,7 @@
     return node;
   }
 
-  function metricCell(metric, isLatency) {
+  function metricReading(tag, metric, isLatency = false) {
     let reading;
     let denominator;
     if (isLatency) {
@@ -55,29 +55,48 @@
       reading = metric.value === null ? "不可用" : percentages.format(metric.value);
       denominator = `${metric.numerator} / ${metric.denominator}`;
     }
-    const cell = element("td");
-    cell.append(element("span", reading, "metric-reading"), element("small", denominator));
-    return cell;
+    const node = element(tag);
+    node.append(element("span", reading, "metric-reading"), element("small", denominator));
+    return node;
   }
 
-  function renderMetrics() {
-    const rows = Object.entries(names.metric).map(([name, label]) => {
+  function renderMetricRows(target, baseline, candidate, deltas) {
+    const rows = Object.keys(baseline).map((name) => {
       const row = element("tr");
       row.dataset.metric = name;
-      const delta = comparison.deltas[name];
+      const delta = deltas[name];
       const isLatency = name === "latency";
       const unit = isLatency ? "ms" : "百分点";
       row.append(
-        headerCell(label),
-        metricCell(comparison.baseline.summary.metrics[name], isLatency),
-        metricCell(comparison.candidate.summary.metrics[name], isLatency),
+        headerCell(names.metric[name]),
+        metricReading("td", baseline[name], isLatency),
+        metricReading("td", candidate[name], isLatency),
         element("td", delta.value === null ? "不可用" : `${signed.format(delta.value)} ${unit}`),
       );
       return row;
     });
-    byId("regression-metric-rows").replaceChildren(...rows);
+    byId(target).replaceChildren(...rows);
+  }
+
+  function renderMetrics() {
+    const { baseline, candidate, deltas } = comparison;
+    renderMetricRows("regression-metric-rows", baseline.summary.metrics, candidate.summary.metrics, deltas);
     const { environmentId, sampleCount } = comparison.scope;
     byId("comparison-scope").textContent = `${environmentId ?? "全部环境"} · ${sampleCount} 条样本 · 延迟有效数 / 明确判定数`;
+  }
+
+  function renderConsistency() {
+    const result = comparison.decisionConsistency;
+    const labels = { sharedDecisionCoverage: "双方均有明确判定", agreement: "明确判定一致率" };
+    const summary = Object.entries(labels).map(([name, label]) => {
+      const item = element("div");
+      const value = metricReading("dd", result[name]);
+      value.dataset.consistency = name;
+      item.append(element("dt", label), value);
+      return item;
+    });
+    byId("consistency-summary").replaceChildren(...summary);
+    renderMetricRows("shared-metric-rows", result.baseline, result.candidate, result.deltas);
   }
 
   function decisionCell(result) {
@@ -108,11 +127,12 @@
   function renderDetails() {
     const all = comparison.transitions.rows;
     const selected = filter.value;
+    const shared = selected === "sharedDecision" ? new Set(comparison.decisionConsistency.sampleIds) : null;
     const rows = document.createDocumentFragment();
     let visible = 0;
     for (const row of all) {
       const changed = row.verdictChanged || row.actionChanged || row.latencyChanged;
-      if (selected === "all" || selected === row.transition || (selected === "changed" && changed) ||
+      if (selected === "all" || selected === row.transition || shared?.has(row.sampleId) || (selected === "changed" && changed) ||
           (selected === "actionChanged" && row.actionChanged)) {
         rows.append(detailRow(row));
         visible += 1;
@@ -150,7 +170,9 @@
     byId("regression-empty").hidden = comparison !== null || problems.length > 0;
     byId("export-regression").disabled = comparison === null;
     if (comparison === null) {
-      for (const id of ["regression-metric-rows", "transition-counts", "transition-rows"]) byId(id).replaceChildren();
+      for (const id of ["regression-metric-rows", "consistency-summary", "shared-metric-rows", "transition-counts", "transition-rows"]) {
+        byId(id).replaceChildren();
+      }
       return;
     }
 
@@ -159,6 +181,7 @@
       filter.value = "all";
     }
     renderMetrics();
+    renderConsistency();
     byId("transition-counts").replaceChildren(...Object.entries(comparison.transitions.counts).map(([kind, count]) => {
       const box = element("div");
       const total = element("dd", count);

@@ -17,8 +17,13 @@
 .regression-table tr > :first-child { padding-left: 18px; }
 .regression-table tr > :last-child { padding-right: 18px; }
 .regression-table .empty { height: 54px; }
-.regression-table .metric-reading { display: block; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.regression-table .metric-reading + small, .decision-context { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.regression .metric-reading { display: block; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.regression .metric-reading + small, .decision-context { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.regression-metrics h3 { margin: 0; font-size: 15px; }
+.consistency-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; margin: 0 18px; }
+.consistency-summary div { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: #faf9fd; }
+.consistency-summary dt { color: var(--muted); font-size: 13px; }
+.consistency-summary dd { margin: 3px 0 0; }
 .transition-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 7px; margin: 0 18px 9px; }
 .transition-counts div { display: flex; justify-content: space-between; align-items: center; gap: 5px; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: #f9f9fc; }
 .transition-counts dt { color: var(--muted); font-size: 12px; }

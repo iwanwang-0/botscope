@@ -39,6 +39,67 @@ test("固定对照区分误判变化、判定覆盖变化和处置变化", () =>
   assert.equal(rows[0].latencyChanged, false);
   assert.equal(rows[1].candidate.verdict, "uncertain");
   assert.equal(rows[2].baseline.verdict, "noRecord");
+
+  const commonMetrics = {
+    automatedDetection: { numerator: 1, denominator: 1, value: 1 },
+    falsePositive: { numerator: 1, denominator: 2, value: 0.5 },
+  };
+  assert.deepEqual(result.decisionConsistency, {
+    sampleIds: ["A1", "H1", "H2"],
+    sharedDecisionCoverage: { numerator: 3, denominator: 5, value: 0.6 },
+    agreement: { numerator: 1, denominator: 3, value: 1 / 3 },
+    baseline: commonMetrics,
+    candidate: commonMetrics,
+    deltas: { automatedDetection: { unit: "percentage-point", value: 0 }, falsePositive: { unit: "percentage-point", value: 0 } },
+  });
+});
+
+test("同版可完全一致，处置变化和与真值不符均不降低一致率", () => {
+  const baseline = example.baseline;
+  const repeat = compareVersions(baseline, baseline);
+  const actionChanges = {
+    ...baseline,
+    detections: baseline.detections.map((record) => ({ ...record, action: "block" })),
+  };
+  const actionsOnly = compareVersions(baseline, actionChanges);
+  assert.deepEqual(actionsOnly.decisionConsistency, repeat.decisionConsistency);
+  assert.deepEqual(repeat.decisionConsistency.sampleIds, ["A1", "A2", "H1", "H2"]);
+  assert.deepEqual(repeat.decisionConsistency.agreement, { numerator: 4, denominator: 4, value: 1 });
+  assert.equal(repeat.decisionConsistency.baseline.falsePositive.value, 0.5);
+  assert.ok(actionsOnly.transitions.rows.some(({ actionChanged }) => actionChanged));
+  assert.ok(actionsOnly.transitions.rows.every(({ verdictChanged }) => !verdictChanged));
+});
+
+test("共同真值分母上的差值为候选减基线", () => {
+  const candidate = structuredClone(example.candidate);
+  candidate.detections.find(({ sampleId }) => sampleId === "A1").verdict = "human";
+  candidate.detections.find(({ sampleId }) => sampleId === "H1").verdict = "automation";
+  const { decisionConsistency } = compareVersions(example.baseline, candidate);
+  assert.equal(decisionConsistency.candidate.automatedDetection.denominator, 1);
+  assert.equal(decisionConsistency.candidate.falsePositive.denominator, 2);
+  assert.deepEqual(decisionConsistency.deltas, {
+    automatedDetection: { unit: "percentage-point", value: -100 },
+    falsePositive: { unit: "percentage-point", value: 50 },
+  });
+});
+
+test("双方各有明确判定但无交集时，一致率和共同样本指标不可用", () => {
+  const baseline = { ...example.baseline, detections: [{ sampleId: "A1", verdict: "automation" }, { sampleId: "A2", verdict: "uncertain" }] };
+  const candidate = { ...example.candidate, detections: [{ sampleId: "A2", verdict: "automation" }, { sampleId: "A1", action: "allow" }] };
+  const result = compareVersions(baseline, candidate);
+  assert.equal(result.baseline.summary.metrics.automatedDetection.value, 1);
+  assert.equal(result.candidate.summary.metrics.automatedDetection.value, 1);
+  assert.equal(result.transitions.counts.fixed, 0);
+  assert.equal(result.transitions.counts.regressed, 0);
+  const unavailable = { numerator: 0, denominator: 0, value: null };
+  assert.deepEqual(result.decisionConsistency, {
+    sampleIds: [],
+    sharedDecisionCoverage: { numerator: 0, denominator: 5, value: 0 },
+    agreement: unavailable,
+    baseline: { automatedDetection: unavailable, falsePositive: unavailable },
+    candidate: { automatedDetection: unavailable, falsePositive: unavailable },
+    deltas: { automatedDetection: { unit: "percentage-point", value: null }, falsePositive: { unit: "percentage-point", value: null } },
+  });
 });
 
 test("标准评估与历史报告均直接读取 dataset，缓存结果不参与重算", () => {
@@ -68,6 +129,7 @@ test("样本和日志允许乱序，同一时间点按数值匹配", () => {
   const original = compareVersions(example.baseline, example.candidate);
   assert.deepEqual(reordered.transitions, original.transitions);
   assert.deepEqual(reordered.deltas, original.deltas);
+  assert.deepEqual(reordered.decisionConsistency, original.decisionConsistency);
 });
 
 test("拒绝缺失、多出与重复的 ID，以及样本元数据不一致", () => {
@@ -110,6 +172,7 @@ test("双方未判定保留三个原始状态，缺少有效分母时差值不�
   assert.equal(oneSided.deltas.latency.value, null);
   const empty = compareVersions({ schemaVersion: 1, samples: [] }, { schemaVersion: 1, samples: [] });
   assert.ok(Object.values(empty.deltas).every(({ value }) => value === null));
+  assert.equal(empty.decisionConsistency.sharedDecisionCoverage.value, null);
 });
 
 test("环境范围独立重算，导出的两版评估输入可复核相同结果", () => {
@@ -125,8 +188,17 @@ test("环境范围独立重算，导出的两版评估输入可复核相同结�
   assert.equal(report.direction, "candidate-minus-baseline");
   assert.equal(report.versions.candidate.label, "release-2");
   assert.deepEqual(report.deltas, result.deltas);
+  assert.deepEqual(report.decisionConsistency.sharedDecisionCoverage, { numerator: 2, denominator: 2, value: 1 });
+  assert.deepEqual(report.decisionConsistency.agreement, { numerator: 0, denominator: 2, value: 0 });
+  assert.equal(report.decisionConsistency.deltas.automatedDetection.value, null);
+  assert.equal(report.decisionConsistency.deltas.falsePositive.value, 0);
   const replay = compareVersions(report.versions.baseline.dataset, report.versions.candidate.dataset, report.scope.environmentId);
   assert.deepEqual(replay.transitions, report.transitions);
   assert.deepEqual(replay.deltas, report.deltas);
+  assert.deepEqual(replay.decisionConsistency, report.decisionConsistency);
+  const automationLab = compareVersions(example.baseline, example.candidate, "lab-a");
+  assert.deepEqual(automationLab.decisionConsistency.sampleIds, ["A1"]);
+  assert.deepEqual(automationLab.decisionConsistency.agreement, { numerator: 1, denominator: 1, value: 1 });
+  assert.equal(automationLab.decisionConsistency.deltas.falsePositive.value, null);
   assert.throws(() => compareVersions(example.baseline, example.candidate, "lab-c"), /所选环境不在样本中/);
 });

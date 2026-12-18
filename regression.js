@@ -1,7 +1,7 @@
 "use strict";
 
 const OfflineRegression = (() => {
-  const { parseJson, validateDataset, evaluateDataset } = typeof module === "undefined" ? BotScope : require("./evaluation.js");
+  const { parseJson, validateDataset, evaluateDataset, ratio } = typeof module === "undefined" ? BotScope : require("./evaluation.js");
   const direction = "candidate-minus-baseline";
   const transitionKinds = ["fixed", "regressed", "unchanged", "newlyDecided", "lostDecision", "bothUndecided"];
 
@@ -58,11 +58,13 @@ const OfflineRegression = (() => {
     }));
   }
 
+  function isDecided(verdict) {
+    return verdict === "human" || verdict === "automation";
+  }
+
   function transition(truth, baseline, candidate) {
-    const wasDecided = baseline.verdict === "human" || baseline.verdict === "automation";
-    const isDecided = candidate.verdict === "human" || candidate.verdict === "automation";
-    if (!wasDecided) return isDecided ? "newlyDecided" : "bothUndecided";
-    if (!isDecided) return "lostDecision";
+    if (!isDecided(baseline.verdict)) return isDecided(candidate.verdict) ? "newlyDecided" : "bothUndecided";
+    if (!isDecided(candidate.verdict)) return "lostDecision";
     if (baseline.verdict === candidate.verdict) return "unchanged";
     return candidate.verdict === truth ? "fixed" : "regressed";
   }
@@ -79,6 +81,27 @@ const OfflineRegression = (() => {
       };
     }
     return differences;
+  }
+
+  function sharedDecisionMetrics(dataset, sampleIds) {
+    const { automatedDetection, falsePositive } = evaluateDataset(scopeDataset(dataset, sampleIds)).summary.metrics;
+    return { automatedDetection, falsePositive };
+  }
+
+  function compareDecisions(rows, baselineDataset, candidateDataset) {
+    const shared = rows.filter(({ baseline, candidate }) => isDecided(baseline.verdict) && isDecided(candidate.verdict));
+    const sampleIds = new Set(shared.map(({ sampleId }) => sampleId));
+    const baseline = sharedDecisionMetrics(baselineDataset, sampleIds);
+    const candidate = sharedDecisionMetrics(candidateDataset, sampleIds);
+    const agreements = shared.filter(({ verdictChanged }) => !verdictChanged).length;
+    return {
+      sampleIds: [...sampleIds],
+      sharedDecisionCoverage: ratio(shared.length, rows.length),
+      agreement: ratio(agreements, shared.length),
+      baseline,
+      candidate,
+      deltas: metricDeltas(baseline, candidate),
+    };
   }
 
   function compareVersions(baselineInput, candidateInput, environmentId = null) {
@@ -116,12 +139,13 @@ const OfflineRegression = (() => {
       baseline,
       candidate,
       deltas: metricDeltas(baseline.summary.metrics, candidate.summary.metrics),
+      decisionConsistency: compareDecisions(rows, baseline.dataset, candidate.dataset),
       transitions: { counts, rows },
     };
   }
 
   function makeReport(comparison, baselineLabel, candidateLabel) {
-    const { scope, baseline, candidate, deltas, transitions } = comparison;
+    const { scope, baseline, candidate, deltas, decisionConsistency, transitions } = comparison;
     return {
       kind: "botscope-offline-regression",
       reportVersion: 1,
@@ -132,6 +156,7 @@ const OfflineRegression = (() => {
         candidate: { label: candidateLabel, dataset: candidate.dataset, summary: candidate.summary },
       },
       deltas,
+      decisionConsistency,
       transitions,
     };
   }
