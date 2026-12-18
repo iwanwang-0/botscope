@@ -11,6 +11,7 @@
   <script defer src="interaction-sample.js"></script>
   <script defer src="browser-environment.js"></script>
   <script defer src="interaction-analysis.js"></script>
+  <script defer src="local-risk-assessment.js"></script>
   <script defer src="sampling.js"></script>
 </head>
 <body>
@@ -127,6 +128,25 @@
           <ol id="analysis-segment-list"></ol>
         </details>
         <p id="analysis-quality" class="analysis-note" role="status"></p>
+      </div>
+    </section>
+
+    <section class="panel risk-assessment" aria-labelledby="risk-title">
+      <div class="timeline-header">
+        <div class="panel-heading">
+          <h2 id="risk-title">本轮自动化风险评估</h2>
+          <p>分值是 0–100 的本地启发式指标，未经概率校准。结果只描述本轮证据，操作者身份与平台检测效果仍需独立验证。</p>
+        </div>
+        <button type="button" id="assess-risk" class="button primary" disabled>执行风险评估</button>
+      </div>
+      <p id="risk-placeholder" class="analysis-note" role="status"></p>
+      <div id="risk-result" hidden>
+        <div class="capture-info" role="status">
+          <strong id="risk-verdict"></strong>
+          <p id="risk-score"></p>
+          <p id="risk-reason"></p>
+        </div>
+        <dl id="risk-evidence" class="risk-evidence"></dl>
       </div>
     </section>
 

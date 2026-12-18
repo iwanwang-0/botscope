@@ -129,6 +129,25 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 「导出行为摘要」下载独立的 `*-analysis.json`，以 `schemaVersion: 1`、`kind: "botscope-interaction-analysis"` 和 `sampleId` 关联本轮。`summary` 可由原始交互文件的 `events` 经 `InteractionAnalysis.summarize(events)` 复算，分析仅读取所需事件字段。交互样本和评估输入仍可按原格式批量导入。开始新一轮或清空会移除当前摘要。
 
+### 本轮自动化风险评估
+
+在本地「交互采集」完成并停止一轮采集后，可主动点击「执行风险评估」。结果显示本轮判定、分值、环境读数、点击和输入节奏及数据质量。更新或清除环境证据、开始新一轮或清空采集都会移除上一结果，之后可按当前证据重新执行。
+
+规则版本 `local-risk-v1` 只读取自动化声明状态、点击和输入的间隔统计与质量计数。它区分尚未检查、不可用、未观察到声明和有声明。声明与足量的有效间隔共同支持风险提示，集中的节奏可增加启发式分值。两种节奏线索不一致、证据不足或质量异常时保留不确定和不可用分值。无声明但两类节奏线索均集中时，可显示行为证据分值，综合判定仍为不确定。分值范围为 `0–100`，未经概率校准。操作者身份与真实平台检测效果须独立验证。
+
+可按同一版本用已有导出的环境证据和行为摘要离线复算。`webdriver` 取本轮的环境证据。独立检查和未检查的轮次使用 `unchecked`。输入只从已关联本轮的两种文件选取以下字段。
+
+```js
+LocalRiskAssessment.assessRisk({
+  webdriver,
+  clickIntervals: summary.click.intervals,
+  inputIntervals: summary.keyboard.inputIntervals,
+  quality: summary.quality,
+});
+```
+
+浏览器由页面加载 `local-risk-assessment.js`，Node.js 可通过 `require("./local-risk-assessment.js")` 使用同一函数。当前结果在页面内存中查看，交互、环境和评估输入仍按已有契约导出。
+
 ## 测试
 
 ```sh
@@ -160,6 +179,13 @@ BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium n
 ```sh
 node --test tests/interaction-analysis.test.cjs
 BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/analysis-smoke.cjs
+```
+
+风险单测使用合成证据。Chromium 冒烟使用正常自动化会话的真实声明和本地合成交互，验证计算、复算以及更新证据和清空后的隔离。
+
+```sh
+node --test tests/local-risk-assessment.test.cjs
+BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/risk-smoke.cjs
 ```
 
 批量关联逻辑和本地 HTTP 冒烟使用合成样本与日志。

@@ -15,6 +15,7 @@
   let countFrame = null;
   let environmentObservation = null;
   let interactionSummary = null;
+  let riskAssessment = null;
 
   const stateLabels = { idle: "未开始", recording: "采集中", stopped: "已停止" };
   const truthLabels = { human: "人工", automation: "自动化" };
@@ -22,9 +23,28 @@
   const deltaLabels = { "css-px": "CSS 像素", line: "行", page: "页" };
   const analysisNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
   const environmentLabels = {
+    unchecked: "尚未检查环境声明",
     declared: "有自动化声明",
     notObserved: "未观察到自动化声明",
     unavailable: "自动化声明不可用",
+  };
+  const riskReasons = {
+    noBehaviorSummary: "当前没有可评估的行为摘要。",
+    poorDataQuality: "本轮包含异常或不可核实的统计，暂缓计算分值。",
+    mixedTiming: "点击与输入的节奏表现不同，综合证据保留为不确定。",
+    insufficientTiming: "有效间隔数量或时间分辨率不足。",
+    environmentUnavailable: "当前缺少可读的环境声明结果。",
+    declarationWithTiming: "浏览器提供了自动化声明，且本轮有可解释的交互间隔。",
+    declarationWithConcentratedTiming: "浏览器提供了自动化声明，且本轮至少一个通道的间隔较集中。",
+    timingOnly: "两个通道都观察到较集中的节奏，综合判定仍不确定。",
+    insufficientSupport: "当前环境读数和行为统计提供的线索不足。",
+  };
+  const riskTimingLabels = {
+    missing: "无间隔统计", invalid: "统计格式异常", short: "间隔数量不足", unresolved: "包含同时间戳间隔，分辨率不足",
+    concentrated: "节奏较集中", variable: "节奏有波动",
+  };
+  const riskQualityLabels = {
+    missing: "暂无行为摘要", invalid: "质量统计格式异常", degraded: "存在异常、缺项或溢出", usable: "质量计数符合规则",
   };
 
   function renderCounts() {
@@ -80,6 +100,7 @@
     }
     environmentObservation = null;
     interactionSummary = null;
+    riskAssessment = null;
     eventPage = 0;
     resetPractice();
     renderState();
@@ -89,6 +110,7 @@
   function stop() {
     capture.stop(performance.now());
     interactionSummary = InteractionAnalysis.summarize(capture.events());
+    riskAssessment = null;
     practiceInput.value = "";
     renderState();
   }
@@ -97,6 +119,7 @@
     capture.clear();
     environmentObservation = null;
     interactionSummary = null;
+    riskAssessment = null;
     eventPage = 0;
     errorMessage.hidden = true;
     resetPractice();
@@ -107,7 +130,9 @@
   function checkEnvironment() {
     const webdriver = BrowserEnvironment.readWebdriver(navigator);
     environmentObservation = { webdriver, sampleId: capture.sample?.id ?? null };
+    riskAssessment = null;
     renderEnvironment();
+    renderRisk();
   }
 
   function environmentReport() {
@@ -185,6 +210,55 @@
     qualityNote.textContent = `数据质量 · 排除 ${quality.discardedEvents} 条异常事件 · ${quality.unusableMoveSteps} 次位移不可用 · ${quality.unusableInputIntervals} 个输入间隔不可用${overflow}`;
   }
 
+  function assessCurrentRisk() {
+    if (capture.status !== "stopped") return;
+    const webdriver = environmentObservation?.sampleId === capture.sample.id ? environmentObservation.webdriver : "unchecked";
+    riskAssessment = LocalRiskAssessment.assessRisk({
+      webdriver,
+      clickIntervals: interactionSummary?.click.intervals,
+      inputIntervals: interactionSummary?.keyboard.inputIntervals,
+      quality: interactionSummary?.quality,
+    });
+    renderRisk();
+  }
+
+  function describeRiskTiming({ status, count }) {
+    return `${count === null ? "" : `${count} 个间隔 · `}${riskTimingLabels[status]}`;
+  }
+
+  function renderRisk() {
+    const stopped = capture.status === "stopped";
+    const result = riskAssessment;
+    const evidenceList = byId("risk-evidence");
+    const placeholder = byId("risk-placeholder");
+    byId("assess-risk").disabled = !stopped;
+    byId("risk-result").hidden = result === null;
+    placeholder.hidden = result !== null;
+    placeholder.textContent = stopped ? "点击执行，使用当前环境结果和本轮行为摘要。" : "停止采集后可执行风险评估。";
+    evidenceList.replaceChildren();
+    if (result === null) {
+      for (const id of ["risk-verdict", "risk-score", "risk-reason"]) byId(id).textContent = "";
+      return;
+    }
+
+    byId("risk-verdict").textContent = result.verdict === "riskIndicated" ? "有自动化风险迹象" : "不确定";
+    byId("risk-score").textContent = result.score === null ? "分值不可用" : `分值 ${result.score} / 100`;
+    byId("risk-reason").textContent = riskReasons[result.reason];
+    const { environment: declaration, click, input, quality } = result.evidence;
+    for (const [name, detail] of [
+      ["浏览器声明", environmentLabels[declaration]], ["点击间隔", describeRiskTiming(click)],
+      ["输入间隔", describeRiskTiming(input)], ["数据质量", riskQualityLabels[quality.status]], ["规则版本", result.version],
+    ]) {
+      const item = document.createElement("div");
+      const term = document.createElement("dt");
+      const description = document.createElement("dd");
+      term.textContent = name;
+      description.textContent = detail;
+      item.append(term, description);
+      evidenceList.append(item);
+    }
+  }
+
   function renderState() {
     const { status, sample, durationMs, eventCount } = capture;
     const recording = status === "recording";
@@ -203,6 +277,7 @@
     byId("export-interaction").disabled = byId("export-evaluation").disabled = !stopped;
     renderEnvironment();
     renderAnalysis();
+    renderRisk();
 
     const notes = {
       idle: "停止采集后可查看时间轴并导出。",
@@ -318,8 +393,11 @@
   byId("check-environment").addEventListener("click", checkEnvironment);
   byId("clear-environment-check").addEventListener("click", () => {
     environmentObservation = null;
+    riskAssessment = null;
     renderEnvironment();
+    renderRisk();
   });
+  byId("assess-risk").addEventListener("click", assessCurrentRisk);
   byId("export-environment").addEventListener("click", () => download(environmentReport(), "environment"));
   byId("export-analysis").addEventListener("click", () => {
     if (interactionSummary === null) return;

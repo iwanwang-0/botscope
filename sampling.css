@@ -32,13 +32,18 @@
 .practice-area label { display: block; margin-bottom: 6px; }
 .practice-note { margin: 10px 18px 17px; color: var(--muted); font-size: 12px; }
 
-.environment-check, .interaction-analysis { margin-bottom: 18px; }
+.environment-check, .interaction-analysis, .risk-assessment { margin-bottom: 18px; }
 .environment-check .capture-info strong { font-size: 14px; }
 #environment-check-sample { margin-top: 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .analysis-note { margin: 0 18px 13px; color: var(--muted); font-size: 13px; }
 #analysis-result .analysis-note { margin-top: 9px; }
 .analysis-note summary { cursor: pointer; }
 .analysis-note ol { margin: 6px 0 0; padding-inline-start: 24px; }
+.risk-assessment .capture-info p { margin-top: 5px; color: var(--muted); font-size: 13px; }
+.risk-evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 8px; margin: 0 18px 16px; }
+.risk-evidence div { padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; }
+.risk-evidence dt { font-size: 13px; font-weight: 650; }
+.risk-evidence dd { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
 
 .timeline-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 15px 18px 12px; }
 .timeline-header .panel-heading { padding: 0; }
