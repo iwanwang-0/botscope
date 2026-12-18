@@ -10,12 +10,15 @@
   const practiceInput = byId("practice-input");
   const practiceTarget = byId("practice-target");
   const errorMessage = byId("sampling-error");
+  const reviewTruth = byId("review-truth");
   const pageSize = 50;
   let eventPage = 0;
   let countFrame = null;
   let environmentObservation = null;
   let interactionSummary = null;
-  let riskAssessment = null;
+  let currentDetection = null;
+  let riskError = "";
+  let reviewState = { status: "idle" };
 
   const stateLabels = { idle: "未开始", recording: "采集中", stopped: "已停止" };
   const truthLabels = { human: "人工", automation: "自动化" };
@@ -82,25 +85,20 @@
 
   function start() {
     errorMessage.hidden = true;
-    if (!truth.value) {
-      errorMessage.textContent = "请选择样本真值。";
-      errorMessage.hidden = false;
-      truth.focus();
-      return;
-    }
+    const unlabeled = truth.value === "";
     try {
-      capture.start({
-        id: sampleId(), environmentId: environment.value, truth: truth.value, sampledAt: new Date().toISOString(),
-      }, performance.now());
+      const identity = { id: sampleId(), environmentId: environment.value || (unlabeled ? "local-lab" : ""), sampledAt: new Date().toISOString() };
+      capture.start(unlabeled ? identity : { ...identity, truth: truth.value }, performance.now(), { unlabeled });
     } catch (error) {
       errorMessage.textContent = error.message.replace("samples[0].environmentId · ", "环境标识");
       errorMessage.hidden = false;
       environment.focus();
       return;
     }
-    environmentObservation = null;
+    environmentObservation = unlabeled ? { webdriver: BrowserEnvironment.readWebdriver(navigator), sampleId: capture.sample.id } : null;
     interactionSummary = null;
-    riskAssessment = null;
+    resetRisk();
+    clearReview();
     eventPage = 0;
     resetPractice();
     renderState();
@@ -110,7 +108,8 @@
   function stop() {
     capture.stop(performance.now());
     interactionSummary = InteractionAnalysis.summarize(capture.events());
-    riskAssessment = null;
+    resetRisk();
+    if (!capture.sample.truth) assessCurrentRisk();
     practiceInput.value = "";
     renderState();
   }
@@ -119,7 +118,8 @@
     capture.clear();
     environmentObservation = null;
     interactionSummary = null;
-    riskAssessment = null;
+    resetRisk();
+    clearReview();
     eventPage = 0;
     errorMessage.hidden = true;
     resetPractice();
@@ -130,7 +130,7 @@
   function checkEnvironment() {
     const webdriver = BrowserEnvironment.readWebdriver(navigator);
     environmentObservation = { webdriver, sampleId: capture.sample?.id ?? null };
-    riskAssessment = null;
+    resetRisk();
     renderEnvironment();
     renderRisk();
   }
@@ -212,14 +212,24 @@
 
   function assessCurrentRisk() {
     if (capture.status !== "stopped") return;
+    resetRisk();
     const webdriver = environmentObservation?.sampleId === capture.sample.id ? environmentObservation.webdriver : "unchecked";
-    riskAssessment = LocalRiskAssessment.assessRisk({
-      webdriver,
-      clickIntervals: interactionSummary?.click.intervals,
-      inputIntervals: interactionSummary?.keyboard.inputIntervals,
-      quality: interactionSummary?.quality,
-    });
-    renderRisk();
+    const { id, environmentId, sampledAt } = capture.sample;
+    try {
+      currentDetection = DetectionReport.createReport({ id, environmentId, sampledAt }, new Date().toISOString(), {
+        webdriver,
+        clickIntervals: interactionSummary?.click.intervals ?? null,
+        inputIntervals: interactionSummary?.keyboard.inputIntervals ?? null,
+        quality: interactionSummary?.quality ?? null,
+      });
+    } catch (error) {
+      riskError = error.message;
+    }
+  }
+
+  function resetRisk() {
+    currentDetection = null;
+    riskError = "";
   }
 
   function describeRiskTiming({ status, count }) {
@@ -228,22 +238,31 @@
 
   function renderRisk() {
     const stopped = capture.status === "stopped";
-    const result = riskAssessment;
-    const evidenceList = byId("risk-evidence");
+    const result = currentDetection?.assessment ?? null;
     const placeholder = byId("risk-placeholder");
     byId("assess-risk").disabled = !stopped;
+    byId("export-detection-report").disabled = result === null;
     byId("risk-result").hidden = result === null;
     placeholder.hidden = result !== null;
-    placeholder.textContent = stopped ? "点击执行，使用当前环境结果和本轮行为摘要。" : "停止采集后可执行风险评估。";
-    evidenceList.replaceChildren();
-    if (result === null) {
-      for (const id of ["risk-verdict", "risk-score", "risk-reason"]) byId(id).textContent = "";
-      return;
-    }
+    placeholder.textContent = riskError || (stopped ? "点击执行，使用当前环境结果和本轮行为摘要。" : "停止采集后可查看风险评估。");
+    byId("risk-verdict").textContent = result ? verdictText(result) : "";
+    byId("risk-score").textContent = result ? scoreText(result) : "";
+    byId("risk-reason").textContent = result ? riskReasons[result.reason] : "";
+    byId("risk-time").textContent = currentDetection ? `评估时间 ${currentDetection.report.assessedAt}` : "";
+    renderRiskEvidence(byId("risk-evidence"), result);
+  }
 
-    byId("risk-verdict").textContent = result.verdict === "riskIndicated" ? "有自动化风险迹象" : "不确定";
-    byId("risk-score").textContent = result.score === null ? "分值不可用" : `分值 ${result.score} / 100`;
-    byId("risk-reason").textContent = riskReasons[result.reason];
+  function verdictText(result) {
+    return result.verdict === "riskIndicated" ? "有自动化风险迹象" : "不确定";
+  }
+
+  function scoreText(result) {
+    return result.score === null ? "分值不可用" : `分值 ${result.score} / 100`;
+  }
+
+  function renderRiskEvidence(evidenceList, result) {
+    evidenceList.replaceChildren();
+    if (!result) return;
     const { environment: declaration, click, input, quality } = result.evidence;
     for (const [name, detail] of [
       ["浏览器声明", environmentLabels[declaration]], ["点击间隔", describeRiskTiming(click)],
@@ -259,6 +278,63 @@
     }
   }
 
+  function clearReview() {
+    reviewState = { status: "idle" };
+    reviewTruth.value = "";
+    renderReview();
+  }
+
+  async function loadReview(file) {
+    const pending = { status: "loading" };
+    reviewState = pending;
+    reviewTruth.value = "";
+    renderReview();
+    let text;
+    try {
+      text = await file.text();
+    } catch {
+      if (reviewState !== pending) return;
+      reviewState = { status: "error", message: "无法读取本地报告" };
+      renderReview();
+      return;
+    }
+    if (reviewState !== pending) return;
+    try {
+      reviewState = { status: "ready", ...DetectionReport.readReport(text) };
+    } catch (error) {
+      reviewState = { status: "error", message: error.message };
+    }
+    renderReview();
+  }
+
+  const reviewExports = { evaluation: "labeled-evaluation", truth: "batch-truth", log: "batch-log" };
+
+  function renderReview() {
+    const { status, report, assessment, cacheReplaced, message } = reviewState;
+    const ready = status === "ready";
+    const statusText = {
+      idle: "尚未读取报告。", loading: "正在读取本地报告…", error: `无法复核 · ${message}`,
+      ready: cacheReplaced ? "缓存结果与证据复算不一致，已采用复算结果。" : "已用报告证据复算结果。",
+    };
+    byId("review-status").textContent = statusText[status];
+    byId("clear-report-review").disabled = status === "idle";
+    byId("review-result").hidden = !ready;
+    for (const type of Object.keys(reviewExports)) byId(`export-reviewed-${type}`).disabled = !ready || !reviewTruth.value;
+    byId("review-sample").textContent = ready ? `${report.sample.id} · 采样 ${report.sample.sampledAt} · 评估 ${report.assessedAt}` : "";
+    byId("review-verdict").textContent = ready ? `${verdictText(assessment)} · ${scoreText(assessment)}` : "";
+    byId("review-reason").textContent = ready ? riskReasons[assessment.reason] : "";
+    renderRiskEvidence(byId("review-evidence"), assessment);
+  }
+
+  function exportReviewed(type) {
+    if (reviewState.status !== "ready" || !reviewTruth.value) return;
+    const dataset = DetectionReport.evaluationInput(reviewState.report, reviewTruth.value);
+    const { schemaVersion, samples, detections } = dataset;
+    const payload = type === "truth" ? { schemaVersion, samples, detections: [] }
+      : type === "log" ? { schemaVersion, detections } : dataset;
+    downloadJson(`${samples[0].id}-${reviewExports[type]}.json`, payload);
+  }
+
   function renderState() {
     const { status, sample, durationMs, eventCount } = capture;
     const recording = status === "recording";
@@ -267,14 +343,14 @@
     byId("capture-state").dataset.status = status;
     byId("capture-meta").hidden = sample === null;
     byId("capture-id").textContent = sample?.id ?? "";
-    byId("capture-label").textContent = sample ? `${truthLabels[sample.truth]} · ${sample.environmentId}` : "";
+    byId("capture-label").textContent = sample ? `${truthLabels[sample.truth] ?? "未标注"} · ${sample.environmentId}` : "";
     practiceArea.dataset.status = status;
     truth.disabled = environment.disabled = recording;
     byId("start-sampling").disabled = recording;
     byId("start-sampling").textContent = stopped ? "开始新一轮" : "开始采集";
     byId("stop-sampling").disabled = !recording;
     byId("clear-sampling").disabled = sample === null;
-    byId("export-interaction").disabled = byId("export-evaluation").disabled = !stopped;
+    byId("export-interaction").disabled = byId("export-evaluation").disabled = !stopped || !sample.truth;
     renderEnvironment();
     renderAnalysis();
     renderRisk();
@@ -341,16 +417,7 @@
   }
 
   function download(report, suffix) {
-    if (report === null) return;
-    const blob = new Blob([`${JSON.stringify(report, null, 2)}\n`], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${capture.sample.id}-${suffix}.json`;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (report !== null) downloadJson(`${capture.sample.id}-${suffix}.json`, report);
   }
 
   practiceArea.addEventListener("pointermove", (event) => {
@@ -387,17 +454,33 @@
   byId("start-sampling").addEventListener("click", start);
   byId("stop-sampling").addEventListener("click", () => {
     stop();
-    byId("export-interaction").focus();
+    byId(capture.sample.truth ? "export-interaction" : "export-detection-report").focus();
   });
   byId("clear-sampling").addEventListener("click", clear);
   byId("check-environment").addEventListener("click", checkEnvironment);
   byId("clear-environment-check").addEventListener("click", () => {
     environmentObservation = null;
-    riskAssessment = null;
+    resetRisk();
     renderEnvironment();
     renderRisk();
   });
-  byId("assess-risk").addEventListener("click", assessCurrentRisk);
+  byId("assess-risk").addEventListener("click", () => {
+    assessCurrentRisk();
+    renderRisk();
+  });
+  byId("export-detection-report").addEventListener("click", () => download(currentDetection?.report ?? null, "detection"));
+  const reportInput = byId("detection-report-file");
+  byId("read-detection-report").addEventListener("click", () => reportInput.click());
+  reportInput.addEventListener("change", () => {
+    const [file] = reportInput.files;
+    reportInput.value = "";
+    if (file) loadReview(file);
+  });
+  byId("clear-report-review").addEventListener("click", clearReview);
+  reviewTruth.addEventListener("change", renderReview);
+  for (const type of Object.keys(reviewExports)) {
+    byId(`export-reviewed-${type}`).addEventListener("click", () => exportReviewed(type));
+  }
   byId("export-environment").addEventListener("click", () => download(environmentReport(), "environment"));
   byId("export-analysis").addEventListener("click", () => {
     if (interactionSummary === null) return;
@@ -414,4 +497,5 @@
   });
   resetPractice();
   renderState();
+  renderReview();
 })();

@@ -65,7 +65,9 @@ async function run() {
     assert.deepEqual(await readCounts(page), zero);
     assert.ok(await exportInteraction.isDisabled());
     await start.click();
-    assert.match(await page.getByRole("alert").textContent(), /请选择样本真值/);
+    assert.equal(await state.textContent(), "采集中");
+    assert.match(await page.locator("#capture-label").textContent(), /未标注/);
+    await clear.click();
     await truth.selectOption("automation");
     await environment.fill("not valid");
     await start.click();

@@ -49,6 +49,15 @@ const BotScope = (() => {
     return canonical;
   }
 
+  function validateSampleIdentity(input, path = "sample") {
+    fields(input, ["id", "environmentId", "sampledAt"], path);
+    return {
+      id: identifier(input.id, `${path}.id`),
+      environmentId: identifier(input.environmentId, `${path}.environmentId`),
+      sampledAt: timestamp(input.sampledAt, `${path}.sampledAt`),
+    };
+  }
+
   function validateDataset(input) {
     fields(input, ["schemaVersion", "samples", "detections"], "数据集");
     if (input.schemaVersion !== 1) fail("schemaVersion", "当前版本为 1");
@@ -57,11 +66,10 @@ const BotScope = (() => {
     const samples = array(input.samples, "samples").map((sample, index) => {
       const path = `samples[${index}]`;
       fields(sample, ["id", "environmentId", "truth", "sampledAt"], path);
-      const id = identifier(sample.id, `${path}.id`);
+      const { truth: label, ...identity } = sample;
+      const { id, environmentId, sampledAt } = validateSampleIdentity(identity, path);
       if (sampleTimes.has(id)) fail(`${path}.id`, "样本 ID 重复");
-      const environmentId = identifier(sample.environmentId, `${path}.environmentId`);
-      const truth = enumValue(sample.truth, truths, `${path}.truth`);
-      const sampledAt = timestamp(sample.sampledAt, `${path}.sampledAt`);
+      const truth = enumValue(label, truths, `${path}.truth`);
       sampleTimes.set(id, Date.parse(sampledAt));
       return { id, environmentId, truth, sampledAt };
     });
@@ -160,7 +168,10 @@ const BotScope = (() => {
     return { dataset, summary, outcomes };
   }
 
-  return { evaluateDataset, evaluateJson, validateDataset, validateDetections, parseJson, ratio };
+  return {
+    evaluateDataset, evaluateJson, validateDataset, validateDetections, parseJson, ratio,
+    validateSampleIdentity, validateFields: fields, validateTimestamp: timestamp,
+  };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = BotScope;

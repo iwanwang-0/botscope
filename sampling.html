@@ -12,6 +12,8 @@
   <script defer src="browser-environment.js"></script>
   <script defer src="interaction-analysis.js"></script>
   <script defer src="local-risk-assessment.js"></script>
+  <script defer src="detection-report.js"></script>
+  <script defer src="download-json.js"></script>
   <script defer src="sampling.js"></script>
 </head>
 <body>
@@ -30,7 +32,7 @@
     <section class="intro" aria-labelledby="page-title">
       <div>
         <h1 id="page-title">交互样本采集</h1>
-        <p>标注真值后开始采集，在测试区内完成操作，停止后复核并导出。</p>
+        <p>可直接开始本地检测，在测试区完成操作，停止后查看报告。已有独立真值时也可按原流程采样。</p>
       </div>
     </section>
 
@@ -38,17 +40,17 @@
       <section class="panel setup" aria-labelledby="setup-title">
         <div class="panel-heading">
           <h2 id="setup-title">样本设置</h2>
-          <p>真值由实验者标注。</p>
+          <p>未标注时自动检查本地环境，停止后计算风险。已标注时可导出原有交互样本。</p>
         </div>
         <div class="setup-fields">
           <label for="truth">样本真值</label>
-          <select id="truth" required>
-            <option value="">请选择</option>
+          <select id="truth">
+            <option value="">未标注（默认）</option>
             <option value="human">人工</option>
             <option value="automation">自动化</option>
           </select>
           <label for="environment">环境标识</label>
-          <input id="environment" type="text" maxlength="64" placeholder="例如 offline-lab-a" autocomplete="off" spellcheck="false" required>
+          <input id="environment" type="text" maxlength="64" placeholder="未标注时可留空" autocomplete="off" spellcheck="false">
           <p id="sampling-error" class="import-error" role="alert" hidden></p>
           <div class="actions">
             <button type="button" id="start-sampling" class="button primary">开始采集</button>
@@ -137,7 +139,10 @@
           <h2 id="risk-title">本轮自动化风险评估</h2>
           <p>分值是 0–100 的本地启发式指标，未经概率校准。结果只描述本轮证据，操作者身份与平台检测效果仍需独立验证。</p>
         </div>
-        <button type="button" id="assess-risk" class="button primary" disabled>执行风险评估</button>
+        <div class="actions">
+          <button type="button" id="assess-risk" class="button" disabled>执行风险评估</button>
+          <button type="button" id="export-detection-report" class="button primary" disabled>导出检测报告</button>
+        </div>
       </div>
       <p id="risk-placeholder" class="analysis-note" role="status"></p>
       <div id="risk-result" hidden>
@@ -145,8 +150,47 @@
           <strong id="risk-verdict"></strong>
           <p id="risk-score"></p>
           <p id="risk-reason"></p>
+          <p id="risk-time"></p>
         </div>
         <dl id="risk-evidence" class="risk-evidence"></dl>
+      </div>
+    </section>
+
+    <section class="panel report-review" aria-labelledby="review-title">
+      <div class="timeline-header">
+        <div class="panel-heading">
+          <h2 id="review-title">检测报告复核与真值关联</h2>
+          <p>读取本地报告并从证据复算。需要评估时，再从独立来源填写真值。</p>
+        </div>
+        <div class="actions">
+          <button type="button" id="read-detection-report" class="button">读取检测报告</button>
+          <button type="button" id="clear-report-review" class="button quiet" disabled>清除报告复核</button>
+          <input type="file" id="detection-report-file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <p class="analysis-note" id="review-status" role="status">尚未读取报告。</p>
+      <div id="review-result" hidden>
+        <div class="capture-info">
+          <strong id="review-sample" class="review-sample"></strong>
+          <p id="review-verdict" class="review-verdict"></p>
+          <p id="review-reason" class="review-reason"></p>
+        </div>
+        <dl id="review-evidence" class="risk-evidence"></dl>
+        <div class="review-controls">
+          <div>
+            <label for="review-truth">独立真值（报告复核）</label>
+            <select id="review-truth">
+              <option value="">未标注</option>
+              <option value="human">人工</option>
+              <option value="automation">自动化</option>
+            </select>
+          </div>
+          <div class="actions">
+            <button type="button" id="export-reviewed-evaluation" class="button" disabled>导出标注评估</button>
+            <button type="button" id="export-reviewed-truth" class="button" disabled>导出批量真值</button>
+            <button type="button" id="export-reviewed-log" class="button" disabled>导出批量判定</button>
+          </div>
+        </div>
       </div>
     </section>
 

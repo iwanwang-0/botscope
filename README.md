@@ -98,6 +98,8 @@ python3 -m http.server 3000 --bind 127.0.0.1
 
 ## 交互采集
 
+以下为已掌握独立真值时的标注采样流程。尚无真值时可直接使用下方的「本地检测与报告复核」。
+
 1. [打开本地采集页](http://127.0.0.1:3000/sampling.html)，选择人工或自动化作为真值，并输入匿名环境标识。格式与评估数据一致。
 2. 点击「开始采集」。本轮生成新的样本 ID 并锁定标注。然后在虚线框内移动鼠标、点击目标、滚动练习区，在练习框输入测试字符。
 3. 点击「停止」，查看四类事件的计数、按相对时间分布的时间轴和逐条明细。时间轴上时间相近的同类事件可共用一个标记，明细和 JSON 仍保留每条事件。清空会立即停止并丢弃本轮，开始新一轮会替换上一轮。
@@ -148,6 +150,15 @@ LocalRiskAssessment.assessRisk({
 
 浏览器由页面加载 `local-risk-assessment.js`，Node.js 可通过 `require("./local-risk-assessment.js")` 使用同一函数。当前结果在页面内存中查看，交互、环境和评估输入仍按已有契约导出。
 
+### 本地检测与报告复核
+
+1. 在「交互采集」保留默认「未标注」并点击「开始采集」。留空的环境标识使用 `local-lab`。页面读取 `navigator.webdriver`，在专用测试区记录交互，点击「停止」后用本轮统计自动评估。证据变化后可重新执行。清空或开始新一轮会移除检测和复核结果。
+2. 「导出检测报告」下载 `*-detection.json`。报告类型为 `botscope-detection-report`，使用 `schemaVersion: 1` 和 `ruleVersion: "local-risk-v1"`。其中 `sample` 只保留 ID、环境标识和采样时间，`assessedAt` 是执行评估的实际时间。证据只含浏览器声明、间隔统计和质量计数，附有可复算结果。分值未经概率校准，操作者身份仍需独立验证。
+3. 点击「读取检测报告」选择本地 JSON。复核会验证版本和字段，再从证据重算。缓存结果不一致时以复算为准，采集来源与证据真实性仍需独立核实。读取、计算和下载均在本地浏览器进行。
+4. 复核后填写「独立真值（报告复核）」才可导出评估文件。标注只写入转换后的评估输入，报告的证据、分值、样本 ID 和时间保持原样。「导出标注评估」可供单版评估和版本对比使用，「导出批量真值」和「导出批量判定」分别用于批量关联的真值和检测日志入口。
+
+转换时把「有自动化风险迹象」写作 `automation`，把「不确定」写作 `uncertain`。后者保留待定状态，不计为漏报。评估输入的 `action` 与 `decidedAt` 留为 `null`。报告的评估时间用于记录用户何时执行规则，从采样开始到此时间的差包含交互与等待时间，不能作为检测延迟。旧的已标注交互文件和评估输入继续使用原契约。
+
 ## 测试
 
 ```sh
@@ -186,6 +197,13 @@ BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium n
 ```sh
 node --test tests/local-risk-assessment.test.cjs
 BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/risk-smoke.cjs
+```
+
+检测报告测试覆盖读回复算、独立标注和异常契约。浏览器测试在本地 Chromium 使用真实声明与合成交互验证下载和三个评估入口。
+
+```sh
+node --test tests/detection-report.test.cjs
+BOTSCOPE_URL=http://127.0.0.1:3000/ CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/detection-report-smoke.cjs
 ```
 
 批量关联逻辑和本地 HTTP 冒烟使用合成样本与日志。

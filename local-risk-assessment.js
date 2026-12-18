@@ -60,7 +60,7 @@ const LocalRiskAssessment = (() => {
     return result("insufficientSupport");
   }
 
-  return { assessRisk };
+  return { assessRisk, version };
 })();
 
 if (typeof module !== "undefined" && module.exports) module.exports = LocalRiskAssessment;

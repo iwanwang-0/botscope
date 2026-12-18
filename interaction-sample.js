@@ -1,7 +1,7 @@
 "use strict";
 
 const InteractionSampling = (() => {
-  const { validateDataset } = typeof module === "undefined" ? BotScope : require("./evaluation.js");
+  const { validateDataset, validateSampleIdentity } = typeof module === "undefined" ? BotScope : require("./evaluation.js");
   const categories = Object.freeze({
     mouseMove: "move",
     click: "click",
@@ -32,9 +32,9 @@ const InteractionSampling = (() => {
     get eventCount() { return this.#round?.events.length ?? 0; }
     get counts() { return { ...(this.#round?.counts ?? emptyCounts()) }; }
 
-    start(metadata, now) {
+    start(metadata, now, { unlabeled = false } = {}) {
       if (this.status === "recording") throw new Error("请先结束当前采集");
-      const { samples: [sample] } = validateDataset({ schemaVersion: 1, samples: [metadata] });
+      const sample = unlabeled ? validateSampleIdentity(metadata, "samples[0]") : validateDataset({ schemaVersion: 1, samples: [metadata] }).samples[0];
       this.#round = {
         sample: Object.freeze(sample),
         start: now,
@@ -97,7 +97,7 @@ const InteractionSampling = (() => {
     }
 
     interactionReport() {
-      if (this.status !== "stopped") return null;
+      if (this.status !== "stopped" || !this.sample.truth) return null;
       return {
         schemaVersion: 1,
         kind: "botscope-interaction-sample",
@@ -110,7 +110,7 @@ const InteractionSampling = (() => {
     }
 
     evaluationInput() {
-      if (this.status !== "stopped") return null;
+      if (this.status !== "stopped" || !this.sample.truth) return null;
       return { schemaVersion: 1, samples: [this.sample], detections: [] };
     }
   }
