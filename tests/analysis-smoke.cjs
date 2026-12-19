@@ -59,13 +59,16 @@ async function run() {
     await page.getByRole("region", { name: "滚轮练习" }).hover();
     await page.mouse.wheel(0, 80);
     await page.waitForFunction(() => Number(document.getElementById("count-wheel").textContent) > 0);
+    await page.mouse.wheel(0, -80);
+    await page.waitForFunction(() => Number(document.getElementById("count-wheel").textContent) >= 2);
     await page.getByLabel("键盘练习").pressSequentially("ab");
     assert.ok(await result.isHidden());
     await button("停止").click();
     await result.waitFor();
     assert.match(await reading(/鼠标点击/), /2\s+1 个有效间隔/);
     assert.match(await reading(/键盘与输入/), /按下 2 · 释放 2 · 输入变化 2\s+1 个有效间隔/);
-    assert.match(await reading(/滚轮/), /垂直 80 CSS 像素/);
+    assert.match(await reading(/滚轮/), /垂直 0 CSS 像素/);
+    assert.match(await reading(/滚轮/), /向上 1 次 · 向下 1 次/);
     assert.match(await page.locator("#analysis-quality").textContent(), /排除 0 条异常事件/);
 
     const raw = await download(page, button("导出交互样本"), `${firstId}-interaction.json`);

@@ -60,7 +60,7 @@ async function run() {
     const { summary } = JSON.parse(await readFile(await file.path(), "utf8"));
     assert.equal(summary.click.intervals.count, 3);
     const calculated = assessRisk({
-      webdriver: "declared", clickIntervals: summary.click.intervals, inputIntervals: summary.keyboard.inputIntervals, quality: summary.quality,
+      webdriver: "declared", clickIntervals: summary.click.intervals, inputIntervals: summary.keyboard.inputIntervals, quality: summary.quality, behavior: summary.behavior,
     });
     assert.equal(calculated.verdict, "riskIndicated");
     await assess.click();
@@ -68,7 +68,7 @@ async function run() {
     assert.equal(await score.textContent(), `分值 ${calculated.score} / 100`);
     assert.match(await evidence.textContent(), /有自动化声明/);
     assert.match(await evidence.textContent(), /3 个间隔/);
-    assert.match(await evidence.textContent(), /local-risk-v1/);
+    assert.match(await evidence.textContent(), /local-risk-v2/);
 
     await check.click();
     assert.ok(await result.isHidden());

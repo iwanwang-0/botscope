@@ -41,6 +41,7 @@
     declarationWithConcentratedTiming: "浏览器提供了自动化声明，且本轮至少一个通道的间隔较集中。",
     timingOnly: "两个通道都观察到较集中的节奏，综合判定仍不确定。",
     insufficientSupport: "当前环境读数和行为统计提供的线索不足。",
+    pairedBehavior: "同一轮出现多次大幅单步位移和多次极短按键。丢帧、输入法或辅助工具也可能影响读数，请结合独立真值复核。",
   };
   const riskTimingLabels = {
     missing: "无间隔统计", invalid: "统计格式异常", short: "间隔数量不足", unresolved: "包含同时间戳间隔，分辨率不足",
@@ -164,6 +165,10 @@
     return `${count} 个有效间隔 · 最短 ${formatMeasure(min, "ms")} · 平均 ${formatMeasure(mean, "ms")} · 最长 ${formatMeasure(max, "ms")}`;
   }
 
+  function wheelDirections({ wheelUp, wheelDown }) {
+    return `向上 ${wheelUp} 次 · 向下 ${wheelDown} 次`;
+  }
+
   function renderAnalysis() {
     const active = interactionSummary !== null;
     const rows = byId("analysis-rows");
@@ -183,6 +188,7 @@
     const { mouse, click, wheel, keyboard, quality } = interactionSummary;
     const wheelTotals = Object.entries(wheel.byUnit).filter(([, item]) => item.count > 0).map(([unit, item]) =>
       `${item.count} 次 · 水平 ${formatMeasure(item.deltaX, deltaLabels[unit])} / 垂直 ${formatMeasure(item.deltaY, deltaLabels[unit])}`);
+    if (wheel.count > 0) wheelTotals.push(wheelDirections(interactionSummary.behavior));
     const readings = [
       ["鼠标移动", mouse.moveCount, `${mouse.segments.length} 段路径 · ${mouse.steps} 次有效位移 · 总长度 ${formatMeasure(mouse.length, "CSS 像素")}`],
       ["鼠标点击", click.count, describeIntervals(click.intervals)],
@@ -221,6 +227,7 @@
         clickIntervals: interactionSummary?.click.intervals ?? null,
         inputIntervals: interactionSummary?.keyboard.inputIntervals ?? null,
         quality: interactionSummary?.quality ?? null,
+        behavior: interactionSummary.behavior,
       });
     } catch (error) {
       riskError = error.message;
@@ -263,11 +270,23 @@
   function renderRiskEvidence(evidenceList, result) {
     evidenceList.replaceChildren();
     if (!result) return;
-    const { environment: declaration, click, input, quality } = result.evidence;
-    for (const [name, detail] of [
+    const { environment: declaration, click, input, quality, behavior } = result.evidence;
+    const rows = [
       ["浏览器声明", environmentLabels[declaration]], ["点击间隔", describeRiskTiming(click)],
-      ["输入间隔", describeRiskTiming(input)], ["数据质量", riskQualityLabels[quality.status]], ["规则版本", result.version],
-    ]) {
+      ["输入间隔", describeRiskTiming(input)],
+    ];
+    if (behavior) {
+      const { moves, jumps, presses, briefPresses } = behavior;
+      rows.push(
+        ["鼠标位移", moves ? `大幅单步位移 ${jumps} / ${moves} 次` : "没有可比较的位移"],
+        ["按键时长", presses ? `极短按键 ${briefPresses} / ${presses} 次` : "没有可配对的按键"],
+        ["滚轮方向", `${wheelDirections(behavior)}（仅展示）`],
+      );
+    } else {
+      rows.push(["历史报告", "原规则未记录位移、按键时长和滚轮方向统计。"]);
+    }
+    rows.push(["数据质量", riskQualityLabels[quality.status]], ["规则版本", result.version]);
+    for (const [name, detail] of rows) {
       const item = document.createElement("div");
       const term = document.createElement("dt");
       const description = document.createElement("dd");

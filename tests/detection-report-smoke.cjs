@@ -75,6 +75,12 @@ async function run() {
     assert.ok(!Object.hasOwn(reviewed.report.sample, "truth"));
     assert.equal(reviewed.report.evidence.webdriver, "declared");
     assert.equal(reviewed.cacheReplaced, false);
+    assert.equal(reviewed.report.ruleVersion, "local-risk-v2");
+    assert.equal(reviewed.report.evidence.behavior.presses, 1);
+    const liveEvidence = await page.locator("#risk-evidence").textContent();
+    assert.match(liveEvidence, /鼠标位移/);
+    assert.match(liveEvidence, /按键时长/);
+    assert.match(liveEvidence, /滚轮方向/);
 
     await button(page, "清除环境结果").click();
     assert.ok(await page.locator("#risk-result").isHidden());
@@ -83,6 +89,14 @@ async function run() {
     await page.getByText("已用报告证据复算结果。", { exact: true }).waitFor();
     assert.match(await page.locator("#review-verdict").textContent(), /有自动化风险迹象/);
     assert.ok(await button(page, "导出标注评估").isDisabled());
+    assert.equal(await page.locator("#review-evidence").textContent(), liveEvidence);
+
+    const { behavior, ...legacy } = detection.data.evidence;
+    await choose("读取检测报告", jsonFile("legacy.json", {
+      ...detection.data, ruleVersion: "local-risk-v1", evidence: legacy,
+    }));
+    await page.locator("#review-evidence").getByText("历史报告").waitFor({ timeout: 3500 });
+    assert.doesNotMatch(await page.locator("#review-evidence").textContent(), /大幅单步位移/);
 
     await choose("读取检测报告", jsonFile("unsupported.json", { ...detection.data, ruleVersion: "future" }));
     await page.getByText(/检测规则版本不支持/).waitFor();
